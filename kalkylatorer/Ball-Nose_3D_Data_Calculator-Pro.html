@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ball Nose 3D Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hm">HM</div>
+        <h1>Ball Nose 3D</h1>
+        <p class="subtitle">Full-Radius 3D Profiling & Finishing</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- SECTION 1: Tool & Material -->
+        <div class="section-title">Tool & Material</div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Sets Vc, base fz, shallow-ap Vc bonus, and recommended ap/ae ranges." tabindex="0">?</span></label>
+            <select id="material"></select>
+        </div>
+
+        <div class="form-group">
+            <label for="diameter">Ball Nose Diameter D [mm]:<span class="tooltip" data-tooltip="Nominal outer diameter of the full-radius solid carbide ball-nose end mill. Radius is always R = D / 2." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="8" step="0.5" min="0.5" max="50" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="radiusHint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="z">Number of Flutes z:<span class="tooltip" data-tooltip="Number of cutting edges on the ball-nose end mill (1–12)." tabindex="0">?</span></label>
+            <input type="number" id="z" value="4" step="1" min="1" max="12" inputmode="numeric">
+        </div>
+
+        <hr>
+
+        <!-- SECTION 2: Engagement -->
+        <div class="section-title">Depth & Stepover</div>
+
+        <div class="form-group">
+            <label for="ap">Axial Depth of Cut a<sub>p</sub> [mm]:<span class="tooltip" data-tooltip="Vertical step-down per pass. Controls effective cutting diameter D_eff and axial chip thinning in the Flat 0° and 3D Contour zones." tabindex="0">?</span></label>
+            <input type="number" id="ap" value="0.2" step="0.05" min="0.01" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="apHint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="aePercent">Radial Stepover a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Radial stepover as % of D (1–100%). Directly determines scallop (cusp) height and radial chip thinning. Above 70% ae both Vc and fz taper down to 0.85x." tabindex="0">?</span></label>
+            <input type="number" id="aePercent" value="15" step="1" min="1" max="100" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="aeHint"></p>
+        </div>
+
+        <hr>
+
+        <!-- SECTION 3: Cutting Data (Editable) -->
+        <div class="section-title">Cutting Data (Editable)</div>
+
+        <div class="form-group">
+            <label for="vc">Base Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Reference surface cutting speed before shallow-ap Vc bonus (3D Contour & Wall only) and high-ae damping." tabindex="0">?</span></label>
+            <input type="number" id="vc" value="150" step="5" min="1" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Baseline feed per tooth for nominal diameter D. Automatically scaled down to active D_eff in each slope zone." tabindex="0">?</span></label>
+            <input type="number" id="fzInitial" value="0.038" step="0.001" min="0.001" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N in any zone exceeding this speed." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+        </div>
+
+        <!-- RESULTS -->
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate 3-zone cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: Ball Nose 3D</h2>
+
+                <h3>How the 3 Slope Zones Work</h3>
+                <p>No single RPM fits both a flat floor (tip cutting) and a vertical wall (full diameter <i>D</i>). Instead of asking you to switch angles manually, this calculator outputs all three zones simultaneously:</p>
+                <ul>
+                    <li><strong>Flat Floor (0° — Tip):</strong> Cutting near the dead center where surface speed reaches 0 m/min. Uses <strong>0.55&times;</strong> tip feed protection, disables the shallow-<i>a</i><sub>p</sub> <i>V</i><sub>c</sub> bonus, and scales <i>f</i><sub>z</sub> down to active <i>D</i><sub>eff</sub>.</li>
+                    <li><strong>3D Contour (15°–45°, calc 30°):</strong> Representative sweet-spot zone for angled 3D surfaces and tilted 3+2 / 5-axis finishing. Active diameter updates via <i>D</i><sub>eff</sub> = <i>D</i> × sin(min(90°, 30° + arccos(1 − <i>a</i><sub>p</sub>/<i>R</i>))).</li>
+                    <li><strong>Steep / Vertical Wall (60°–90°, full Ø):</strong> Calculates RPM on full nominal diameter <i>D</i> so cutting speed stays safe without burning the outer edges on steep walls.</li>
+                </ul>
+
+                <h3>Core Physics & Safety Factors</h3>
+                <ul>
+                    <li><strong><i>D</i><sub>eff</sub>-Scaled <i>f</i><sub>z</sub>:</strong> Small contact circles near the ball tip cannot carry full nominal-diameter chip loads. Base <i>f</i><sub>z</sub> is scaled proportionally using the material's diameter-dependent table (matching Sandvik, Seco, and Harvey recommendations).</li>
+                    <li><strong>Combined Chip Thinning (ACTF &times; RCTF):</strong> Keeps actual maximum chip thickness <i>h</i><sub>m</sub> clean in shallow passes and tight stepovers (capped at <strong>3.5&times;</strong>).</li>
+                    <li><strong>Shallow-<i>a</i><sub>p</sub> <i>V</i><sub>c</sub> Bonus:</strong> Applied in the 3D Contour and Wall zones when <i>a</i><sub>p</sub> &lt; 0.5&times;<i>R</i> and <i>a</i><sub>e</sub> &le; 65% (+8% to +25% depending on material). Disabled at Flat 0°.</li>
+                    <li><strong>High-<i>a</i><sub>e</sub> Damping (&gt; 70%):</strong> Smoothly tapers both <i>V</i><sub>c</sub> and <i>f</i><sub>z</sub> from 1.00&times; to <strong>0.85&times;</strong> at 100% full slot.</li>
+                    <li><strong>Cusp Height:</strong> Full-radius scallop height computed from <i>R</i> and stepover <i>a</i><sub>e</sub>.</li>
+                </ul>
+
+                <h3>Coolant & Shop-Floor Troubleshooting</h3>
+                <ul>
+                    <li><strong>Tilt when possible:</strong> If your part allows a 10°–15° tool tilt (or angled 3D walls), feed and tool life improve dramatically compared to flat 0° tip cutting.</li>
+                    <li><strong>Scallop ridges on 3D surfaces:</strong> Lower stepover <i>a</i><sub>e</sub> % until the displayed cusp height meets your finish requirement.</li>
+                    <li><strong>Rapid tip wear on flat floors:</strong> Check that you are using the <strong>Flat Floor (0°)</strong> RPM and feed values — not the 3D Contour values.</li>
+                    <li><strong>Bull-nose / high-feed roughing:</strong> For flat-bottom corner-radius end mills, use the dedicated <strong>High-Feed / Bull Nose</strong> calculator.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="ball-nose_3d_tool_data.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        populateMaterialOptions();
+        setupEventListeners();
+        updateStandardValues();
+    });
+</script>
+<script src="theme.js"></script>
+</body>
+</html>

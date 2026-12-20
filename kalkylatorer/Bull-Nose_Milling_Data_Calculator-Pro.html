@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>High-Feed / Bull Nose Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hm">HM</div>
+        <h1>High-Feed / Bull Nose</h1>
+        <p class="subtitle">Corner-Radius End Mill · Shallow ap & Wide Stepover</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- SECTION 1: Tool & Material -->
+        <div class="section-title">Tool & Material</div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Sets Vc, base fz, shallow-ap Vc bonus, and recommended ap/ae ranges." tabindex="0">?</span></label>
+            <select id="material"></select>
+        </div>
+
+        <div class="form-group">
+            <label for="diameter">Nominal Tool Diameter D [mm]:<span class="tooltip" data-tooltip="Full outer cutting diameter of the corner-radius solid carbide end mill." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="8" step="0.5" min="0.5" max="50" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="cornerRadius">Corner Radius R [mm]:<span class="tooltip" data-tooltip="Corner radius of the bull-nose end mill (0 < R < D/2; use Ball Nose 3D for R = D/2). Controls axial chip thinning and flat-floor width (D − 2R)." tabindex="0">?</span></label>
+            <input type="number" id="cornerRadius" value="1.0" step="0.1" min="0.1" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="z">Number of Flutes z:<span class="tooltip" data-tooltip="Number of cutting edges on the end mill (1–12)." tabindex="0">?</span></label>
+            <input type="number" id="z" value="4" step="1" min="1" max="12" inputmode="numeric">
+        </div>
+
+        <hr>
+
+        <!-- SECTION 2: Engagement -->
+        <div class="section-title">Depth & Engagement</div>
+
+        <div class="form-group">
+            <label for="ap">Axial Depth of Cut a<sub>p</sub> [mm]:<span class="tooltip" data-tooltip="Vertical step-down per pass. When ap < R, active diameter D_eff shrinks, axial chip thinning boosts fz, and shallow cuts (ap < 0.5×R, ae ≤ 65%) receive a material-scaled Vc bonus." tabindex="0">?</span></label>
+            <input type="number" id="ap" value="0.2" step="0.1" min="0.01" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="apHint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="aePercent">Radial Engagement a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Radial stepover as % of D (1–100%). Above flat floor width (D − 2R) cusps appear; above 70% ae both Vc and fz are smoothly reduced down to 0.85x at 100%." tabindex="0">?</span></label>
+            <input type="number" id="aePercent" value="30" step="1" min="1" max="100" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="aeHint"></p>
+        </div>
+
+        <hr>
+
+        <!-- SECTION 3: Cutting Data (Editable) -->
+        <div class="section-title">Cutting Data (Editable)</div>
+
+        <div class="form-group">
+            <label for="vc">Base Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Reference surface cutting speed before shallow-ap Vc bonus and high-ae damping. Applied at active diameter D_eff." tabindex="0">?</span></label>
+            <input type="number" id="vc" value="150" step="5" min="1" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Baseline feed per tooth before axial (ap/R), radial (ae/D_eff), and high-ae slot adjustments." tabindex="0">?</span></label>
+            <input type="number" id="fzInitial" value="0.038" step="0.001" min="0.001" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+        </div>
+
+        <!-- RESULTS -->
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: High-Feed / Bull Nose</h2>
+
+                <h3>How This Calculator Works</h3>
+                <ul>
+                    <li><strong>Effective Diameter (<i>D</i><sub>eff</sub>):</strong> When a corner-radius end mill takes a shallow cut (<i>a</i><sub>p</sub> &lt; <i>R</i>), the active cutting circle is smaller than <i>D</i>: <i>D</i><sub>eff</sub> = (<i>D</i> − 2<i>R</i>) + 2√(<i>a</i><sub>p</sub>(2<i>R</i> − <i>a</i><sub>p</sub>)). Spindle RPM is computed from <i>D</i><sub>eff</sub>.</li>
+                    <li><strong>Combined Axial & Radial Chip Thinning:</strong> Shallow <i>a</i><sub>p</sub> on the corner radius (ACTF) and light radial stepover (RCTF for <i>a</i><sub>e</sub> &lt; 0.5·<i>D</i><sub>eff</sub>) multiply together to keep actual chip thickness <i>h</i><sub>m</sub> clean (capped at <strong>3.5&times;</strong>).</li>
+                    <li><strong>Material-Scaled Shallow-<i>a</i><sub>p</sub> <i>V</i><sub>c</sub> Bonus:</strong> Very shallow cuts direct forces axially toward the spindle and expose minimal edge length to heat. When <i>a</i><sub>p</sub> &lt; 0.5&times;<i>R</i> and <i>a</i><sub>e</sub> &le; 65%, <i>V</i><sub>c</sub> smoothly scales up (max +25% in aluminum, +20% in soft steel, +12% in stainless/Toolox, +8–10% in 50–60 HRC).</li>
+                    <li><strong>High-<i>a</i><sub>e</sub> / Slot Damping (&gt; 70%):</strong> Above 70% radial engagement, heat and chip evacuation load rise sharply — both <i>V</i><sub>c</sub> and <i>f</i><sub>z</sub> smoothly scale down from 1.00&times; to <strong>0.85&times;</strong> at 100% full slot (and the shallow <i>V</i><sub>c</sub> bonus is disabled).</li>
+                    <li><strong>Flat Floor Width & Cusp Height:</strong> A bull-nose cutter leaves <strong>0 mm cusp</strong> on a flat floor up to <i>a</i><sub>e</sub> = <i>D</i> − 2<i>R</i> (e.g., 6.0 mm / 75% on Ø8 R1). Stepovers above that limit leave theoretical cusps computed from corner radius <i>R</i>.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>Built for rigid CNC mills with standard flood coolant and solid carbide bull-nose (torus) end mills in high-feed roughing and shallow finishing:</p>
+                <ul>
+                    <li><strong>Coupled <i>a</i><sub>p</sub> / <i>a</i><sub>e</sub> Hints:</strong> The helper lines beneath <i>a</i><sub>p</sub> and <i>a</i><sub>e</sub> dynamically adjust to your material, corner radius, and opposite setting without ever overwriting your values.</li>
+                    <li><strong>Coolant Strategy:</strong> Use strong air blast in hardened steels (50–60 HRC) and Toolox to avoid thermal shock; use generous flood coolant in aluminum and austenitic stainless to prevent built-up edge.</li>
+                    <li><strong>Heavy Cuts Outside Shallow Zone:</strong> If <i>a</i><sub>p</sub> &gt; <i>R</i> with <i>a</i><sub>e</sub> &ge; 50%, switch to <strong>Dynamic Milling</strong> for deep axial cuts.</li>
+                    <li><strong>Full-Radius 3D Profiling:</strong> For ball-nose end mills (<i>R</i> = <i>D</i>/2), use the dedicated <strong>Ball Nose 3D</strong> calculator.</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Dull sheen, burrs, or rapid edge wear:</strong> Actual chip thickness <i>h</i><sub>m</sub> is too thin (rubbing). Increase base <i>f</i><sub>z</sub>, <i>a</i><sub>p</sub>, or <i>a</i><sub>e</sub> until <i>h</i><sub>m</sub> clears the rubbing warning.</li>
+                    <li><strong>Unexpected lines on a flat floor:</strong> Your stepover exceeded the flat bottom width (<i>D</i> − 2<i>R</i>). Lower <i>a</i><sub>e</sub> below the shown <strong>Flat Floor Max</strong> value.</li>
+                    <li><strong>Feed rate feels jerky in tight corners:</strong> High compensated <i>V</i><sub>f</sub> can exceed machine look-ahead or acceleration. Switch to <strong>Finishing Feed</strong> (80%) or lower base <i>V</i><sub>c</sub>.</li>
+                    <li><strong>Heavy heat or chip packing in slots:</strong> Reduce <i>a</i><sub>e</sub> below 65% to re-enable chip thinning and clear chips reliably.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="bull-nose_milling_tool_data.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        populateMaterialOptions();
+        setupEventListeners();
+        updateStandardValues();
+    });
+</script>
+<script src="theme.js"></script>
+</body>
+</html>

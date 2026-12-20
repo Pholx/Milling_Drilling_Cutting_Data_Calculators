@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Helical Chamfer Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <button class="theme-toggle" id="themeToggle">🌙</button>
+
+        <header>
+            <div class="tool-badge tool-hm" id="toolBadge">HM</div>
+            <h1>Helical Chamfer Calculator</h1>
+            <p class="subtitle">Spiral Interpolation Chamfering</p>
+            <div class="header-actions">
+                <a href="../index.html" class="back-btn">← Calculators</a>
+                <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+            </div>
+        </header>
+
+        <main>
+            <!-- SECTION 1: Tool & Material -->
+            <div class="section-title">Tool & Material</div>
+
+            <div class="form-group">
+                <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Sets recommended Vc, base fz, and conservative/aggressive factors." tabindex="0">?</span></label>
+                <select id="material"></select>
+            </div>
+
+            <div class="form-group">
+                <label for="chamferAngle">Chamfer Angle (Half Angle) [°]:<span class="tooltip" data-tooltip="Half-angle of the chamfer edge relative to the vertical Z-axis (45° = standard 90° included cone)." tabindex="0">?</span></label>
+                <select id="chamferAngle">
+                    <option value="30">30° (60° Inclusive)</option>
+                    <option value="45" selected>45° (90° Inclusive)</option>
+                    <option value="60">60° (120° Inclusive)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="diameter">Tool Nominal Diameter D [mm]:<span class="tooltip" data-tooltip="Full outer body diameter of the chamfer mill. Checked against required reach and used for base fz lookup." tabindex="0">?</span></label>
+                <input type="number" id="diameter" value="8" step="1" min="1" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="z">Number of Flutes z:<span class="tooltip" data-tooltip="Number of cutting edges on the chamfer mill." tabindex="0">?</span></label>
+                <input type="number" id="z" value="4" step="1" min="1" max="12" inputmode="numeric">
+            </div>
+
+            <hr>
+
+            <!-- SECTION 2: Operation Dimensions -->
+            <div class="section-title">Operation Dimensions</div>
+
+            <div class="form-group">
+                <label for="holeDiameter">Final Chamfer Outer Diameter [mm]:<span class="tooltip" data-tooltip="Target outer chamfer diameter at the top surface." tabindex="0">?</span></label>
+                <input type="number" id="holeDiameter" value="11" step="0.1" min="0.1" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="preDrillDiameter">Pre-drilled Hole Diameter [mm]:<span class="tooltip" data-tooltip="Diameter of the pre-drilled hole. Sets the maximum allowed toolpath radius." tabindex="0">?</span></label>
+                <input type="number" id="preDrillDiameter" value="5" step="0.1" min="0" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="pathRadius">Path Radius (Tool Center) R<sub>path</sub> [mm]:<span class="tooltip" data-tooltip="Helical center-line radius. Sweep this value up and down to find the highest feed rate sweet spot." tabindex="0">?</span></label>
+                <input type="number" id="pathRadius" value="2.0" step="0.1" min="0.1" inputmode="decimal">
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="pathRadiusHint"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="zPitch">Z-Pitch (Step down per rev) [mm]:<span class="tooltip" data-tooltip="Axial Z drop per full 360° helical turn. Synced two-way with Ramp Angle." tabindex="0">?</span></label>
+                <input type="number" id="zPitch" value="0.5" step="0.05" min="0.01" inputmode="decimal">
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="zPitchHint"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="rampAngle">Helical Ramp Angle α [°]:<span class="tooltip" data-tooltip="Plunge angle of the helix. Steeper angles increase axial thrust and reduce programmed feed." tabindex="0">?</span></label>
+                <input type="number" id="rampAngle" value="2.28" step="0.1" min="0.1" max="45" inputmode="decimal">
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="rampAngleHint"></p>
+            </div>
+
+            <hr>
+
+            <!-- SECTION 3: Cutting Data -->
+            <div class="section-title">Cutting Data (Editable)</div>
+
+            <div class="form-group">
+                <label for="vc">Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Target cutting speed calculated at outer engagement diameter (D_engagement), not nominal tool D." tabindex="0">?</span></label>
+                <input type="number" id="vc" value="140" step="1" min="1" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Baseline feed per tooth for nominal tool diameter. Automatically scaled down when cutting close to the tool tip (floored at 0.30x)." tabindex="0">?</span></label>
+                <input type="number" id="fzInitial" value="0.020" step="0.001" min="0.001" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+                <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+            </div>
+
+            <!-- RESULTS -->
+            <div class="results" id="results">
+                <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                    Fill in the fields above to calculate cutting data
+                </p>
+            </div>
+
+            <!-- Guide & Theory Modal -->
+            <div id="theoryModal" class="modal">
+                <div class="modal-content">
+                    <span class="close-btn" id="closeModal">&times;</span>
+                    <h2>Guide & Theory: Helical Chamfering</h2>
+
+                    <h3>How This Calculator Works</h3>
+                    <ul>
+                        <li><strong>Finding the Path Radius Sweet Spot:</strong> Varying <strong>Path Radius (<i>R</i><sub>path</sub>)</strong> creates a clear peak in programmed feed. Too small a radius drastically shrinks center-line feed via circular compensation and steepens the ramp angle; too large a radius forces the tool tip closer to the center where cutting speed and stiffness drop. Adjust <i>R</i><sub>path</sub> up and down to maximize feed rate.</li>
+                        <li><strong>Engagement-Based RPM:</strong> Spindle speed is computed from the outer engagement diameter (<i>D</i><sub>engagement</sub>) at the surface of the chamfer — not the nominal body diameter — so actual <i>V</i><sub>c</sub> matches your target.</li>
+                        <li><strong>Chip Thinning, Ramp & Circular Compensation:</strong> Combines radial thinning (RCTF), axial cone thinning (ACTF = 1 / cos&nbsp;θ, e.g. 1.41&times; at 45°), helical ramp load reduction, and internal circular path scaling (2 &times; <i>R</i><sub>path</sub> / Hole Ø).</li>
+                        <li><strong>Built-In Geometric Crash Guards:</strong> Blocks paths where the tip cannot reach past the pre-drill radius (<i>R</i><sub>path</sub> &gt; <i>R</i><sub>pre</sub>) or where the tool outer diameter is too small to reach the finished chamfer.</li>
+                    </ul>
+
+                    <h3>Coolant & Practical Setup Tips</h3>
+                    <p>Built for rigid CNC machines with standard flood coolant and allround solid carbide chamfer/spot mills:</p>
+                    <ul>
+                        <li><strong>Moderate Ramp Angles:</strong> Keep ramp angle around <strong>1.5–3.5°</strong> in steel and stainless, and slightly steeper (up to 4–6°) in aluminum for smooth downward slicing with minimal axial shock.</li>
+                        <li><strong>Add a Flat Finish Circle at Bottom:</strong> Program 1 full constant-Z revolution at the bottom of the helix to erase the helical witness step and produce a clean, round chamfer.</li>
+                        <li><strong>Coolant Strategy:</strong> Run steels/Toolox with air blast or flood if heavy chip evacuation is needed inside deep bores; always use generous flood coolant in stainless and aluminum to prevent built-up edge.</li>
+                    </ul>
+
+                    <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                    <ul>
+                        <li><strong>Uncut step or ridge inside the pre-drilled hole:</strong> Path radius (<i>R</i><sub>path</sub>) is too close to <i>R</i><sub>pre</sub>, or the physical tool has a flat tip instead of a sharp point. Reduce <i>R</i><sub>path</sub> slightly or adjust Z-depth for your tool's tip flat.</li>
+                        <li><strong>Chatter or squealing during helical entry:</strong> Ramp angle is too steep or engagement is too close to a slender tip. Increase <i>R</i><sub>path</sub> slightly (within limits) or lower Z-pitch, and start with the <strong>Conservative</strong> feed rate.</li>
+                        <li><strong>Burrs rolling over into the bore:</strong> Feed per tooth at the cutting edge is too light (rubbing) or conventional direction is used. Ensure climb milling, increase <i>f</i><sub>z</sub>, or sweep <i>R</i><sub>path</sub> toward the feed sweet spot.</li>
+                        <li><strong>Helical feed looks unexpectedly low:</strong> When milling small bores with tiny <i>R</i><sub>path</sub>, tool center travels much less distance than the outer edge. Increase tool diameter if possible or adjust <i>R</i><sub>path</sub> upward toward the middle of the valid range.</li>
+                    </ul>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer>Cutting Data PRO – created by Pholx</footer>
+
+    <script src="helical-chamfer_tool_data.js"></script>
+    <script>
+        function populateMaterialOptions() {
+            const select = document.getElementById('material');
+            select.innerHTML = '';
+            for (const key in toolData) {
+                if (!Object.prototype.hasOwnProperty.call(toolData, key)) continue;
+                const option = document.createElement('option');
+                option.value = key;
+                option.textContent = toolData[key].name;
+                select.appendChild(option);
+            }
+            if (toolData.soft_steel) {
+                select.value = 'soft_steel';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            populateMaterialOptions();
+            setupEventListeners();
+            updateStandardValues();
+        });
+    </script>
+    <script src="theme.js"></script>
+</body>
+</html>

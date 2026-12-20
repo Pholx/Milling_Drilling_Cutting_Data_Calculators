@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Slitting Cutter Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hss" id="toolBadge">HSS</div>
+        <h1>Slitting Cutter Calculator</h1>
+        <p class="subtitle">HSS Saw · Solid Carbide Saw · Indexable Insert Cutter</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- ============================================================ -->
+        <!-- SECTION 1: Tool & Material                                    -->
+        <!-- ============================================================ -->
+        <div class="section-title">Tool & Material</div>
+
+        <div class="form-group">
+            <label for="toolType">Tool Type:<span class="tooltip" data-tooltip="HSS and solid carbide slitting saws have many teeth and light fz; indexable insert cutters have fewer teeth (6–12) and higher fz." tabindex="0">?</span></label>
+            <select id="toolType">
+                <option value="hss_saw" selected>HSS Slitting Saw</option>
+                <option value="carbide_saw">Solid Carbide Saw</option>
+                <option value="indexable">Indexable Insert Cutter</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="diameterGroup">
+            <label for="diameter">Cutter Diameter D [mm]:<span class="tooltip" data-tooltip="Slitting saw diameter in mm (10–150 mm). Common arbor saws are 63–100 mm." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="63" step="1" min="10" max="150" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Controls Vc and the fz lookup table." tabindex="0">?</span></label>
+            <select id="material">
+                <!-- Populated dynamically by generateMaterialOptions() -->
+            </select>
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 2: Strategy                                          -->
+        <!-- ============================================================ -->
+        <div class="section-title">Strategy</div>
+
+        <div class="form-group" id="aePercentGroup">
+            <label for="aePercent">Radial Engagement a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Radial engagement depth as % of D (typically 5–30%). Lower ae produces thinner chips and receives radial chip thinning (RCTF) compensation below 50%." tabindex="0">?</span></label>
+            <input type="number" id="aePercent" value="15" step="1" min="1" max="50" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="aeHint"></p>
+        </div>
+
+        <div class="form-group" id="overhangGroup">
+            <label for="overhang">Tool Overhang L [mm]:<span class="tooltip" data-tooltip="Arbor overhang length. Above L/D = 2.5, Vc and fz are reduced automatically to avoid disc wobble and chatter." tabindex="0">?</span></label>
+            <input type="number" id="overhang" value="30" step="5" min="0" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="overhangHint"></p>
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 3: Cutting Data (Editable)                            -->
+        <!-- ============================================================ -->
+        <div class="section-title">Cutting Data (Editable)</div>
+
+        <div class="form-group">
+            <label for="vc">Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Surface cutting speed before L/D reduction. Updated automatically on tool type and material changes." tabindex="0">?</span></label>
+            <input type="number" id="vc" value="30" step="5" min="1" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="z">Number of Teeth z:<span class="tooltip" data-tooltip="Number of cutting teeth (32–80+ for HSS/Solid HM saws; 6–12 for Indexable cutters). Changing z rescales base fz proportionally up to z=96." tabindex="0">?</span></label>
+            <input type="number" id="z" value="48" step="1" min="1" max="200" inputmode="numeric">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="zHint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Reference feed per tooth before L/D penalty, safety factor (0.90 HSS / 0.85 HM), and RCTF chip thinning boost." tabindex="0">?</span></label>
+            <input type="number" id="fzInitial" value="0.0228" step="0.001" min="0.001" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- RESULTS                                                      -->
+        <!-- ============================================================ -->
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: Slitting & Sawing</h2>
+
+                <h3>How This Calculator Works</h3>
+                <ul>
+                    <li><strong>Three Tool Architectures:</strong> <strong>HSS Saws</strong> use many fine teeth (32–80+) and handle slight setup imperfections; <strong>Solid Carbide Saws</strong> run much faster <i>V</i><sub>c</sub> but demand low arbor runout (&lt; 0.02 mm); <strong>Indexable Cutters</strong> use fewer inserts (6–12) with thick edge hones requiring heavier feed per tooth.</li>
+                    <li><strong>Radial Chip Thinning (RCTF):</strong> At typical engagement depths (<i>a</i><sub>e</sub> = 5–30% of <i>D</i>), chips shear thinner than programmed <i>f</i><sub>z</sub>. The calculator multiplies feed up to <strong>2.5&times;</strong> so teeth cut cleanly instead of rubbing and work-hardening the slot wall.</li>
+                    <li><strong>Overhang L/D Reduction:</strong> Thin saw blades deflect and ring easily. Above <i>L</i>/<i>D</i> = 2.5, both <i>V</i><sub>c</sub> and <i>f</i><sub>z</sub> step down automatically for stability.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>Assuming a rigid CNC spindle with standard flood coolant pressure and allround slitting cutters:</p>
+                <ul>
+                    <li><strong>Direct Chip Flushing Into the Cut:</strong> Chip packing inside a narrow slot snaps saws immediately. Under standard pump pressure, aim flood nozzles or strong air blast directly into the slot entry to push chips clear of the gullets.</li>
+                    <li><strong>Multiple Shallow Passes vs. One Deep Cut:</strong> If a saw squeals or binds in a deep slot, reduce <i>a</i><sub>e</sub> (step down radially in 10–15% passes) rather than dropping feed per tooth into rubbing territory.</li>
+                    <li><strong>Use a Keyed Arbor & Climb Milling (Rigid Setup):</strong> Always use a drive key on HSS/carbide arbor saws in tough steel. Climb milling helps lift chips out smoothly on rigid CNC arbors; conventional milling can help stabilize loose setups.</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Saw blade snaps or cracks suddenly:</strong> Caused by chip jamming in the gullets, excessive runout on the arbor face, or feeding too slowly (rubbing heat expands and pinches the blade). Check arbor runout, take shallower radial passes (<i>a</i><sub>e</sub>), and verify tooth count fits chip thickness.</li>
+                    <li><strong>High-pitched ringing or wavy cut surface:</strong> Saw blade resonance or excessive overhang. Keep flange clamp diameter as large as part clearance allows, enter real overhang <i>L</i>, and drop <i>V</i><sub>c</sub> by 15%.</li>
+                    <li><strong>Premature dulling or work-hardening in stainless/alloy steel:</strong> Teeth are rubbing rather than shearing due to too many teeth or low <i>a</i><sub>e</sub> without RCTF feed. Lower tooth count <i>z</i> (coarse pitch saw) or raise base <i>f</i><sub>z</sub>.</li>
+                    <li><strong>Saw drifting / walking sideways:</strong> Asymmetric dull teeth, too much feed per rev on a very thin blade, or missing stabilizer flanges. Reduce <i>a</i><sub>e</sub> step depth and inspect saw flatness.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="slitting-cutter_tool_data.js"></script>
+<script src="theme.js"></script>
+</body>
+</html>

@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Milling Calculator | Cutting Data PRO</title>
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hm" id="toolBadge">HM</div>
+        <h1>Face Milling Calculator</h1>
+        <p class="subtitle">Face Milling – Lead Angle (κ) & Round Inserts</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- ============================================================ -->
+        <!-- SECTION 1: Tool & Material                                    -->
+        <!-- ============================================================ -->
+        <div class="section-title">Tool & Material</div>
+
+        <div class="form-group">
+            <label for="material_group">Material Group:<span class="tooltip" data-tooltip="Select the workpiece material. Sets recommended Vc and target max chip thickness (hm)." tabindex="0">?</span></label>
+            <select id="material_group">
+                <!-- Populated dynamically from materialData -->
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="D">Tool Diameter D [mm]:<span class="tooltip" data-tooltip="Nominal cutter cutting diameter in mm." tabindex="0">?</span></label>
+            <input type="number" id="D" step="1" min="1" value="63" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="Z">Number of Teeth Z:<span class="tooltip" data-tooltip="Number of effective cutting inserts on the cutter body." tabindex="0">?</span></label>
+            <input type="number" id="Z" step="1" min="1" value="6" inputmode="numeric">
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 2: Insert Geometry                                    -->
+        <!-- ============================================================ -->
+        <div class="section-title">Insert Geometry</div>
+
+        <div class="geometry-toggle">
+            <div class="geo-btn active" data-geo="kappa">Fixed Lead Angle (κ)</div>
+            <div class="geo-btn" data-geo="radius">Round Inserts (R)</div>
+        </div>
+
+        <div id="kappa-input" class="form-group">
+            <label for="kappa">Lead Angle κ:<span class="tooltip" data-tooltip="Entering/lead angle of the insert edge. Lower κ (high-feed cutters) increases chip thinning and allows higher fz." tabindex="0">?</span></label>
+            <select id="kappa">
+                <option value="90">90° (Shoulder Milling)</option>
+                <option value="75">75°</option>
+                <option value="45" selected>45° (Standard Face Mill)</option>
+                <option value="25">25° (High Feed)</option>
+                <option value="10">10° (Extreme High Feed)</option>
+            </select>
+        </div>
+
+        <div id="radius-R" class="form-group" style="display:none;">
+            <label for="R">Insert Radius R [mm]:<span class="tooltip" data-tooltip="Corner radius of the round insert (e.g., 6 mm for Ø12 mm RDMT 12 insert). Together with ap, determines effective lead angle." tabindex="0">?</span></label>
+            <input type="number" id="R" step="0.5" min="0.5" value="6" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="r-hint"></p>
+        </div>
+
+        <div id="radius-ap" class="form-group" style="display:none;">
+            <label for="ap">Axial Depth of Cut a<sub>p</sub> [mm]:<span class="tooltip" data-tooltip="Axial depth of cut. For round inserts, keep ap <= R/2 to maintain high chip thinning and axial force direction." tabindex="0">?</span></label>
+            <input type="number" id="ap" step="0.1" min="0.05" value="2.0" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="ap-hint"></p>
+            <p class="warning-text" id="radius-warning" style="margin-top:6px;"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="aePercent">Radial Engagement a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Width of cut as a percentage of cutter diameter D. Below 50%, radial chip thinning increases fz." tabindex="0">?</span></label>
+            <input type="number" id="aePercent" step="1" min="1" max="100" value="75" inputmode="decimal">
+            <p class="warning-text" id="ae-warning" style="margin-top:6px;"></p>
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="ae-hint"></p>
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 3: Cutting Data (Editable)                            -->
+        <!-- ============================================================ -->
+        <div class="section-title">Cutting Data (Editable)</div>
+
+        <div class="form-group">
+            <label for="vc">Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Surface cutting speed. Automatically updated when material changes, or customize freely." tabindex="0">?</span></label>
+            <input type="number" id="vc" step="10" min="1" value="176" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="hm">Desired Chip Thickness h<sub>m</sub> [mm]:<span class="tooltip" data-tooltip="Desired maximum chip thickness (h_ex). Controls feed per tooth via chip thinning." tabindex="0">?</span></label>
+            <input type="number" id="hm" step="0.01" min="0.01" value="0.15" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="hm-hint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="n_max">Machine Max Spindle Speed [RPM]:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="n_max" step="100" min="0" value="12000" inputmode="numeric">
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- RESULTS                                                      -->
+        <!-- ============================================================ -->
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: Face Milling</h2>
+
+                <h3>How This Calculator Works</h3>
+                <p>When face milling, chip thickness varies throughout the insert's arc of cut. This calculator limits the <strong>maximum chip thickness (<i>h</i><sub>ex</sub>)</strong> so it never exceeds your chosen <i>h</i><sub>m</sub> target, preventing edge overload on allround inserts.</p>
+                <ul>
+                    <li><strong>Lead Angle (κ):</strong> A 90° shoulder mill directs forces radially with no axial thinning (<i>K</i> = 1.0 at full width). A 45° cutter splits forces evenly 50/50 axially and radially for smooth cutting. High-feed cutters (10°–25°) push forces upward into the spindle bearings and allow very high <i>f</i><sub>z</sub> at shallow <i>a</i><sub>p</sub>.</li>
+                    <li><strong>Round Inserts (R):</strong> Have a variable effective lead angle based on <i>a</i><sub>p</sub> / <i>R</i>. Keep <i>a</i><sub>p</sub> below half the insert radius (<i>R</i>/2) to retain strong chip thinning.</li>
+                    <li><strong>Radial Engagement (<i>a</i><sub>e</sub>):</strong> Above 50% of <i>D</i>, the insert passes the centerline so maximum radial thickness equals 100%. Below 50%, radial thinning is compensated automatically via <i>f</i><sub>z</sub> = <i>h</i><sub>m</sub> / <i>K</i>.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>For a rigid CNC mill with standard flood pressure and allround carbide inserts:</p>
+                <ul>
+                    <li><strong>Steel, Alloy Steel & Cast Iron:</strong> Run <strong>DRY</strong> or with compressed air blast. Standard flood coolant causes rapid heating in cut followed by thermal quenching outside the cut, creating thermal cracks ("comb cracks") and premature insert fracture.</li>
+                    <li><strong>Austenitic Stainless & Aluminum:</strong> Use <strong>flood coolant</strong>. Both materials tend to weld to the edge; coolant provides lubrication and flushes chips out of the cut.</li>
+                    <li><strong>Tool Path Engagement:</strong> Climb mill and keep the cutter slightly offset from the workpiece centerline (typically <i>a</i><sub>e</sub> = 70–85% of <i>D</i>) so the insert exits at a thinner chip rather than slamming into zero thickness at centerline.</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Comb cracks perpendicular to the cutting edge (steel/cast iron):</strong> Thermal shock from intermittent coolant. Turn OFF flood coolant and switch to dry air blast, or reduce <i>V</i><sub>c</sub> by 15%.</li>
+                    <li><strong>Chatter or vibration marks on the floor:</strong> Switch from a 90° cutter to a 45° cutter if possible, shorten tool overhang, increase <i>f</i><sub>z</sub> slightly to load the edge, or reduce <i>V</i><sub>c</sub> by 10–15%.</li>
+                    <li><strong>Material smearing / built-up edge (stainless or aluminum):</strong> Turn ON generous flood coolant, verify sharp polished inserts for aluminum, and raise <i>V</i><sub>c</sub> slightly if the edge is running too cold.</li>
+                    <li><strong>Rapid edge chipping or short insert life:</strong> Check that <i>a</i><sub>e</sub> is within recommended range (at least 50% for 90°), avoid sharp 90° entry into solid material (roll in with an arc), and keep <i>h</i><sub>m</sub> at or above 0.06 mm.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="face_milling_tool_data.js"></script>
+<script>
+    // =====================================================================
+    // UI LOGIC FOR FACE MILLING
+    // =====================================================================
+
+    // kappa has its own change listener and is omitted here to avoid double-binding.
+    const inputIds = ['vc', 'hm', 'D', 'Z', 'ap', 'n_max', 'R', 'aePercent'];
+
+    // =====================================================================
+    // Helper functions
+    // =====================================================================
+    const readFloat = (id, fallback = 0) => {
+        const raw = document.getElementById(id).value;
+        const v = parseFloat(String(raw).replace(',', '.'));
+        return isNaN(v) ? fallback : v;
+    };
+
+    const formatDecimal = (num, fixed) => {
+        if (isNaN(num)) return 'N/A';
+        const s = num.toFixed(fixed);
+        return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+    };
+
+    /**
+     * Computes the combined chip thinning factor K for face milling:
+     *
+     *   hm = fz * K
+     *
+     * Radial engagement factor:
+     * - When ae >= 50% of D, the insert crosses the centerline where max chip
+     *   thickness reaches 1.0 * fz, so radialFactor = 1.0.
+     * - When ae < 50% of D, geometric max chip thickness scales as 2 * sqrt(u * (1 - u))
+     *   where u = ae / D.
+     */
+    function chipThinningFactor(aePercent, sinKappa) {
+        const u = aePercent / 100;
+        if (u <= 0 || u > 1) return null;
+
+        const radialFactor = u >= 0.5 ? 1.0 : 2 * Math.sqrt(u * (1 - u));
+        return sinKappa * radialFactor;
+    }
+
+    /** Populates the material dropdown dynamically from materialData, defaulting to soft_steel. */
+    function populateMaterialOptions() {
+        const select = document.getElementById('material_group');
+        select.innerHTML = '';
+
+        for (const key in materialData) {
+            if (!Object.prototype.hasOwnProperty.call(materialData, key)) continue;
+            const option = document.createElement('option');
+            option.value = key;
+            option.textContent = materialData[key].name;
+            select.appendChild(option);
+        }
+
+        if (materialData.soft_steel) {
+            select.value = 'soft_steel';
+        }
+    }
+
+    /** Loads default Vc and hm for the currently selected material. */
+    function loadMaterialData() {
+        const sel = document.getElementById('material_group').value;
+        if (!materialData[sel]) return;
+        document.getElementById('vc').value = materialData[sel].vc;
+        document.getElementById('hm').value = materialData[sel].hm;
+        calculate();
+    }
+
+    /** Returns the recommended ae range for the currently active geometry mode. */
+    function getCurrentAeRange() {
+        const geoType = document.querySelector('.geo-btn.active').dataset.geo;
+        if (geoType === 'kappa') {
+            const kappa = document.getElementById('kappa').value;
+            return kappaRanges[kappa] || kappaRanges['45'];
+        }
+        return radiusRange;
+    }
+
+    /** Resets ae to the default for the active geometry and refreshes hints/warnings. */
+    function resetAeToDefault() {
+        const range = getCurrentAeRange();
+        document.getElementById('aePercent').value = range.default;
+        updateAeHintAndWarning();
+    }
+
+    /** Updates ae guidance text (live mm width + optimal range) and out-of-range warning. */
+    function updateAeHintAndWarning() {
+        const range = getCurrentAeRange();
+        const D = readFloat('D', 0);
+        const current = readFloat('aePercent', NaN);
+        const hintEl = document.getElementById('ae-hint');
+
+        if (D > 0) {
+            const widthPrefix = (!isNaN(current) && current > 0 && current <= 100)
+                ? `Width: ${formatDecimal(D * current / 100, 1)} mm. `
+                : '';
+            const optMin = range.optMin !== undefined ? range.optMin : range.min;
+            const optMax = range.optMax !== undefined ? range.optMax : range.max;
+            const optStr = `Optimal: ${optMin}–${optMax}% (${formatDecimal(D * optMin / 100, 1)}–${formatDecimal(D * optMax / 100, 1)} mm). `;
+            hintEl.textContent = `${widthPrefix}${optStr}${range.hint}`;
+        } else {
+            hintEl.textContent = range.hint;
+        }
+
+        const warningEl = document.getElementById('ae-warning');
+        if (isNaN(current)) {
+            warningEl.textContent = '';
+            return;
+        }
+
+        if (current < range.min) {
+            warningEl.textContent = `Note: ae ${current}% is below the recommended range (${range.min}–${range.max}%). Verify that the insert supports this high-feed engagement.`;
+        } else if (current > range.max) {
+            warningEl.textContent = `Note: ae ${current}% exceeds the recommended range (${range.min}–${range.max}%). Chip thinning benefit is reduced.`;
+        } else {
+            warningEl.textContent = '';
+        }
+    }
+
+    /** Updates read-only helper texts for round insert radius R and axial depth ap. */
+    function updateRoundHints() {
+        const D = readFloat('D', 0);
+        const R = readFloat('R', 0);
+        const matKey = document.getElementById('material_group').value;
+        const matData = materialData[matKey];
+        const rHintEl = document.getElementById('r-hint');
+        const apHintEl = document.getElementById('ap-hint');
+
+        if (rHintEl) {
+            if (R > 0 && D > 0) {
+                rHintEl.textContent = `Insert size: Ø${formatDecimal(R * 2, 1)} mm (RDMT/RCMT ${formatDecimal(R * 2, 0)}) · must be < D/2 (${formatDecimal(D / 2, 1)} mm).`;
+            } else {
+                rHintEl.textContent = 'Enter a positive insert radius R smaller than D/2.';
+            }
+        }
+
+        if (apHintEl) {
+            if (R > 0 && matData) {
+                const minAp = Math.max(0.2, R * 0.10);
+                const maxAp = Math.max(minAp, R * matData.apMaxRatio);
+                apHintEl.textContent = `Recommended ap for R${formatDecimal(R, 1)}: ${formatDecimal(minAp, 2)} – ${formatDecimal(maxAp, 2)} mm (max R/2 = ${formatDecimal(R / 2, 1)} mm for strong chip thinning).`;
+            } else {
+                apHintEl.textContent = 'Enter a valid insert radius R to see the recommended ap range.';
+            }
+        }
+    }
+
+    /** Updates read-only material-specific operating window under desired chip thickness hm. */
+    function updateHmHint() {
+        const hintEl = document.getElementById('hm-hint');
+        if (!hintEl) return;
+        const matKey = document.getElementById('material_group').value;
+        const matData = materialData[matKey];
+        if (!matData) {
+            hintEl.textContent = '';
+            return;
+        }
+        hintEl.textContent = `Typical hm for ${matData.name}: ${formatDecimal(matData.hmMin, 2)} – ${formatDecimal(matData.hmMax, 2)} mm (keep ≥ 0.05 mm to avoid rubbing).`;
+    }
+
+    /** Switches between fixed lead angle (kappa) and round insert (R) geometry modes. */
+    function toggleGeometry(event) {
+        const target = event ? event.target : document.querySelector('.geo-btn.active');
+
+        const btns = document.querySelectorAll('.geo-btn');
+        btns.forEach(b => b.classList.remove('active'));
+        if (target) target.classList.add('active');
+
+        const type = target ? target.dataset.geo : 'kappa';
+        document.getElementById('kappa-input').style.display = type === 'kappa'  ? 'block' : 'none';
+        document.getElementById('radius-R').style.display    = type === 'radius' ? 'block' : 'none';
+        document.getElementById('radius-ap').style.display   = type === 'radius' ? 'block' : 'none';
+
+        resetAeToDefault();
+        calculate();
+    }
+
+    /** Calculates spindle speed N, feed rate Vf, fz, and chip thinning factor K. */
+    function calculate() {
+        const results = document.getElementById('results');
+        results.classList.remove('ready');
+
+        // 1. Read and validate user inputs
+        const vc = readFloat('vc', 0);
+        const hm = readFloat('hm', 0);
+        const D  = readFloat('D', 0);
+        const Z  = parseInt(document.getElementById('Z').value, 10) || 0;
+        const ap = readFloat('ap', 0);
+        const rawMaxRpm = readFloat('n_max', 0);
+        const n_max = rawMaxRpm > 0 ? rawMaxRpm : Infinity;
+        const aePercent = readFloat('aePercent', 0);
+        const geoType = document.querySelector('.geo-btn.active').dataset.geo;
+
+        document.getElementById('radius-warning').textContent = '';
+        document.getElementById('ae-warning').textContent = '';
+
+        // Always keep live helper texts synced even before early returns
+        updateAeHintAndWarning();
+        updateRoundHints();
+        updateHmHint();
+
+        if (vc <= 0 || hm <= 0 || D <= 0 || Z <= 0) {
+            results.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:20px 0;">Fill in all fields with valid positive numbers.</p>';
+            return;
+        }
+
+        if (aePercent <= 0 || aePercent > 100) {
+            results.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:20px 0;">Radial engagement must be between 1% and 100%.</p>';
+            return;
+        }
+
+        // 2. Compute theoretical spindle speed and apply Max RPM cap
+        const n_theoretical = (vc * 1000) / (Math.PI * D);
+        let n = n_theoretical;
+        let capped = false;
+        let actualVc = vc;
+
+        if (n > n_max) {
+            n = n_max;
+            capped = true;
+            actualVc = (n * Math.PI * D) / 1000;
+        }
+
+        // 3. Determine sin(kappa) from fixed lead angle or round insert depth ratio
+        let sinKappa = 1;
+        let geometryDetail = '';
+        let apRow = '';
+
+        if (geoType === 'kappa') {
+            const kappa_deg = parseFloat(document.getElementById('kappa').value) || 0;
+            if (kappa_deg <= 0) {
+                results.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:20px 0;">Enter a valid lead angle (κ &gt; 0).</p>';
+                return;
+            }
+
+            sinKappa = Math.sin(kappa_deg * Math.PI / 180);
+            geometryDetail = `<p><strong>Lead Angle κ:<span class="tooltip" data-tooltip="Active entering/lead angle of the cutting edge." tabindex="0">?</span></strong><span>${kappa_deg}°</span></p>`;
+
+        } else if (geoType === 'radius') {
+            const R = readFloat('R', 0);
+            if (!R || R <= 0 || ap <= 0) {
+                results.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:20px 0;">Enter valid R and ap values for round inserts.</p>';
+                return;
+            }
+            if (R >= D / 2) {
+                results.innerHTML = `<p class="warning-text" style="text-align:center;">Invalid geometry: Insert radius R (${formatDecimal(R, 1)} mm) must be smaller than half the cutter diameter (D/2 = ${formatDecimal(D / 2, 1)} mm).</p>`;
+                return;
+            }
+
+            if (ap > R) {
+                document.getElementById('radius-warning').textContent = 'Warning: ap > R -> No chip thinning. Consider a lower ap.';
+                sinKappa = 1;
+            } else {
+                const ratio = ap / R;
+                if (ratio > 0.5) {
+                    document.getElementById('radius-warning').textContent =
+                        'Note: ap > 50% of R -> Reduced chip thinning efficiency (recommended max ap: 0.4–0.5 x R).';
+                } else if (ratio < 0.1) {
+                    document.getElementById('radius-warning').textContent =
+                        'Note: Very shallow ap (ap/R < 0.1) -> Very high chip thinning. Verify that the machine and insert support the resulting high feed.';
+                }
+                // Effective sin(kappa) for circular insert chord at depth ratio ap/R
+                sinKappa = Math.sqrt(ratio * (2 - ratio));
+            }
+
+            geometryDetail = `<p><strong>Insert Radius R:<span class="tooltip" data-tooltip="Corner radius of the round insert." tabindex="0">?</span></strong><span>${formatDecimal(R, 1)} <sub>mm</sub></span></p>`;
+            apRow = `<p><strong>Depth of Cut a<sub>p</sub>:<span class="tooltip" data-tooltip="Axial depth of cut." tabindex="0">?</span></strong><span>${formatDecimal(ap, 2)} <sub>mm</sub></span></p>`;
+        }
+
+        // 4. Compute combined chip thinning factor and compensated feed per tooth fz
+        const K = chipThinningFactor(aePercent, sinKappa);
+        if (K === null || K <= 0) {
+            results.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:20px 0;">Invalid chip thinning factor. Check your inputs.</p>';
+            return;
+        }
+
+        const fz = hm / K;
+        const ae_mm = D * aePercent / 100;
+
+        // 5. Final table feed and RPM formatting
+        const vf = Math.round(fz * Z * n);
+        const n_display_formatted = Math.round(n).toLocaleString('en');
+
+        // Anti-rubbing check: below ~0.05 mm hex, indexable insert hones rub instead of shearing
+        const rubbingWarning = hm < 0.05
+            ? `<p class="rubbing-warning">⚠️ Rubbing risk: Desired chip thickness h<sub>m</sub> (${formatDecimal(hm, 3)} mm) is below typical indexable insert edge radius (~0.05 mm). Increase h<sub>m</sub> to avoid rubbing and work-hardening.</p>`
+            : '';
+
+        const highFeedWarning = (fz > 1.5 || vf > 8000)
+            ? `<p class="warning-text">* Extreme feed (${formatDecimal(fz, 2)} mm/z, ${vf.toLocaleString('en')} mm/min) due to very high chip thinning — verify insert geometry, ap, and machine feed limit.</p>`
+            : '';
+
+        // 6. Render output card
+        results.classList.add('ready');
+        results.innerHTML = `
+            <h2>Results</h2>
+
+            <div class="result-line"><strong>Spindle Speed N [rpm]:<span class="tooltip" data-tooltip="Calculated spindle speed. Red text = limited by Machine Max RPM." tabindex="0">?</span></strong> <span class="value ${capped ? 'capped' : ''}">${n_display_formatted}${capped ? ' *' : ''}</span></div>
+            <div class="result-line"><strong>Feed Rate V<sub>f</sub> [mm/min]:<span class="tooltip" data-tooltip="Programmed table feed rate (fz x Z x N)." tabindex="0">?</span></strong> <span class="value">${vf.toLocaleString('en')}</span></div>
+
+            ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
+            ${rubbingWarning}
+            ${highFeedWarning}
+
+            <div class="details-box">
+                ${geometryDetail}
+                ${apRow}
+                <p><strong>Radial Engagement a<sub>e</sub>:<span class="tooltip" data-tooltip="Radial engagement as % of D and actual width in mm." tabindex="0">?</span></strong><span>${aePercent} % (${formatDecimal(ae_mm, 1)} <sub>mm</sub>)</span></p>
+                <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed. Lower than requested if N is capped by Max RPM." tabindex="0">?</span></strong><span>${formatDecimal(actualVc, 0)} <sub>m/min</sub></span></p>
+                <p><strong>Feed per Tooth f<sub>z</sub>:<span class="tooltip" data-tooltip="Feed per tooth after chip thinning compensation (hm / K)." tabindex="0">?</span></strong><span>${formatDecimal(fz, 3)} <sub>mm/z</sub></span></p>
+                <p><strong>Chip Thinning Factor K:<span class="tooltip" data-tooltip="Combined chip thinning factor from lead angle κ and radial engagement ae (hm = fz × K)." tabindex="0">?</span></strong><span>${formatDecimal(K, 4)}</span></p>
+            </div>
+        `;
+    }
+
+    // =====================================================================
+    // Initialization
+    // =====================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+        populateMaterialOptions();
+
+        document.getElementById('kappa').addEventListener('change', () => {
+            resetAeToDefault();
+            calculate();
+        });
+
+        document.getElementById('material_group').addEventListener('change', loadMaterialData);
+        document.querySelectorAll('.geo-btn').forEach(btn => btn.addEventListener('click', toggleGeometry));
+
+        inputIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('input', calculate);
+        });
+
+        loadMaterialData();
+        toggleGeometry(null);
+    });
+</script>
+<script src="theme.js"></script>
+
+</body>
+</html>

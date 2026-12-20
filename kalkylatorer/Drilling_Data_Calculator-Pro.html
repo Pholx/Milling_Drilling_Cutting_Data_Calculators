@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drilling Calculator | Cutting Data PRO</title>
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hm" id="toolBadge">HM</div>
+        <h1>Drilling Calculator</h1>
+        <p class="subtitle">Drilling – Carbide & HSS (0.5–25 mm)</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <div class="section-title">Input Parameters</div>
+
+        <div class="form-group">
+            <label for="toolType">Tool Material:<span class="tooltip" data-tooltip="Select the drill material. Solid Carbide (HM) supports higher speeds and feeds; HSS is tougher for unstable setups." tabindex="0">?</span></label>
+            <select id="toolType">
+                <option value="HM" selected>Carbide (HM)</option>
+                <option value="HSS">High-Speed Steel (HSS)</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="coolantGroup">
+            <label>Cooling Method:<span class="tooltip" data-tooltip="Through-coolant channels allow higher Vc and continuous chip evacuation up to 8xD. HSS is locked to external flood cooling." tabindex="0">?</span></label>
+            <div class="mode-selector" id="coolantSelector">
+                <input type="radio" id="coolantWith" name="coolantMethod" value="with_channel" checked>
+                <label for="coolantWith">With Coolant Channel</label>
+                <input type="radio" id="coolantWithout" name="coolantMethod" value="without_channel">
+                <label for="coolantWithout">Without Coolant Channel</label>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="coolant-hint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Controls Vc, material feed multiplier Fm, and recommended peck depth." tabindex="0">?</span></label>
+            <select id="material">
+                <!-- Populated dynamically from materialDataHM / materialDataHSS -->
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="length">Drill Length (L/D):<span class="tooltip" data-tooltip="Hole depth-to-diameter ratio. Deeper drills reduce Vc and feed to prevent deflection and chip jamming." tabindex="0">?</span></label>
+            <select id="length">
+                <option value="5xD" selected>5xD</option>
+                <option value="8xD">8xD</option>
+                <option value="12xD">12xD</option>
+                <option value="15xD">15xD</option>
+            </select>
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="length-hint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="diameter">Drill Diameter [mm]:<span class="tooltip" data-tooltip="Drill diameter in mm. Valid range: 0.5–25 mm." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="8.0" step="0.1" min="0.5" max="25" placeholder="e.g. 8.5" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" placeholder="e.g. 12000" inputmode="numeric">
+        </div>
+
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: Drilling</h2>
+
+                <h3>How This Calculator Works</h3>
+                <ul>
+                    <li><strong>Carbide (HM) vs. HSS:</strong> Solid carbide handles high heat and allows much faster surface speeds and feeds, but requires rigid runout (&lt; 0.02 mm) and clamping. HSS is tougher and more forgiving on older setups, cross-holes, or interrupted entries, but runs at lower <i>V</i><sub>c</sub>.</li>
+                    <li><strong>Curve Adjustment (HM Only):</strong> Feed factor <i>F</i><sub>d</sub> scales with drill diameter so the cutting edges shear cleanly instead of rubbing. To keep thrust force and spindle load balanced on larger HM drills, the calculator applies a smooth curve reduction starting at Ø2 mm up to a maximum <strong>30% reduction</strong> from Ø18 mm upward. HSS uses its own table with no curve reduction.</li>
+                    <li><strong>L/D Length Compensation:</strong> Longer drills flex more and evacuate heat poorly. At 12xD–15xD, cutting speed drops up to <strong>40%</strong> and base feed drops proportionally to keep the drill straight and prevent breakage.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>Assuming a rigid CNC machine with standard flood coolant pressure (no external high-pressure pump):</p>
+                <ul>
+                    <li><strong>With Coolant Channels (HM 5xD–8xD):</strong> Standard internal coolant pressure is usually enough to flush chips continuously ("Through" — no pecking cycle required).</li>
+                    <li><strong>Deep Holes (12xD+) & Without Channels:</strong> Standard pump pressure often cannot clear chips continuously past 8xD. The calculator lowers <i>V</i><sub>c</sub> and <i>F</i><sub>d</sub> and gives a peck depth range with <strong>full retract</strong> to clear the flutes. HSS is always calculated for external flood cooling.</li>
+                    <li><strong>Pilot Hole Rule:</strong> For 8xD+ HM drills, always drill a short 1.5–2xD pilot hole first with a rigid drill of the same or slightly larger corner-chamfered geometry (for HM, pilot 140°/flat with a matching or steeper point angle so outer corners do not engage first).</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Stringy chips wrapping around the drill ("birdnesting"):</strong> Increase feed per rev (<i>f</i><sub>n</sub>) by 10–15% to break chips, or enable a short chip-breaking dwell / full-retract peck cycle.</li>
+                    <li><strong>Outer cutting corners burning or wearing rapidly:</strong> Cutting speed (<i>V</i><sub>c</sub>) is too high or coolant is not reaching the hole bottom. Reduce <i>V</i><sub>c</sub> by 15–20% and direct external nozzles straight down the flutes.</li>
+                    <li><strong>Chisel edge chipping in the center:</strong> Feed rate is too high on initial entry, runout is excessive, or drill entered on a rough/angled surface. Spot or pilot first and reduce entry feed by 30–50%.</li>
+                    <li><strong>Sudden drill breakage in deep holes (8xD+):</strong> Chips are packing in the flutes. Switch to full-retract pecking (never short chip-break dwell past 5xD without through-coolant) and reduce peck step toward the lower end of the displayed range.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="drilling_tool_data.js"></script>
+<script>
+    // =====================================================================
+    // Helper functions
+    // =====================================================================
+    const formatDecimal = (num, fixed) => {
+        if (isNaN(num)) return 'N/A';
+        const s = num.toFixed(fixed);
+        return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+    };
+
+    // =====================================================================
+    // Material Dropdown Population
+    // Populates from materialDataHM or materialDataHSS, preserving the user's
+    // selection across HM <-> HSS changes when possible (fallback: soft_steel).
+    // =====================================================================
+    function populateMaterialOptions(toolType, preferredKey) {
+        const select = document.getElementById('material');
+        const data = toolType === 'HM' ? materialDataHM : materialDataHSS;
+        const targetKey = preferredKey || select.value || 'soft_steel';
+
+        select.innerHTML = '';
+        for (const key in data) {
+            if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+            const option = document.createElement('option');
+            option.value = key;
+            option.textContent = data[key].name;
+            select.appendChild(option);
+        }
+
+        if (Object.prototype.hasOwnProperty.call(data, targetKey)) {
+            select.value = targetKey;
+        } else if (Object.prototype.hasOwnProperty.call(data, 'soft_steel')) {
+            select.value = 'soft_steel';
+        }
+    }
+
+    // =====================================================================
+    // Coolant UI State (locks HSS to external cooling; remembers HM choice)
+    // =====================================================================
+    let lastToolType = null;
+    let lastHmCoolantChoice = 'with_channel';
+
+    function updateCoolantUI(toolType) {
+        const selector = document.getElementById('coolantSelector');
+
+        if (toolType === 'HSS') {
+            if (lastToolType !== 'HSS') {
+                const current = document.querySelector('input[name="coolantMethod"]:checked');
+                if (current) lastHmCoolantChoice = current.value;
+            }
+            document.getElementById('coolantWithout').checked = true;
+            selector.classList.add('disabled');
+        } else {
+            selector.classList.remove('disabled');
+            if (lastToolType !== 'HM' && lastToolType !== null) {
+                const restoreId = (lastHmCoolantChoice === 'with_channel')
+                    ? 'coolantWith'
+                    : 'coolantWithout';
+                document.getElementById(restoreId).checked = true;
+            }
+        }
+
+        lastToolType = toolType;
+    }
+
+    // =====================================================================
+    // Curve Adjustment Logic (HM drills only; max 30% reduction at D >= 18 mm)
+    // =====================================================================
+    function getCurveAdjustmentFactor(D) {
+        if (D <= curveAdjustmentPoints[0].D) {
+            return curveAdjustmentPoints[0].factor;
+        }
+        if (D >= curveAdjustmentPoints[curveAdjustmentPoints.length - 1].D) {
+            return curveAdjustmentPoints[curveAdjustmentPoints.length - 1].factor;
+        }
+
+        for (let i = 1; i < curveAdjustmentPoints.length; i++) {
+            const lower = curveAdjustmentPoints[i - 1];
+            const upper = curveAdjustmentPoints[i];
+            if (D <= upper.D) {
+                const ratio = (D - lower.D) / (upper.D - lower.D);
+                return lower.factor + ratio * (upper.factor - lower.factor);
+            }
+        }
+
+        return curveAdjustmentPoints[curveAdjustmentPoints.length - 1].factor;
+    }
+
+    /** Builds the curve-adjusted Fd table for HM drills. */
+    function getAdjustedHMTable() {
+        return FdTableHM_Original.map(row => {
+            const factor = getCurveAdjustmentFactor(row.D);
+            return {
+                D: row.D,
+                '5xD': parseFloat((row['5xD'] * factor).toFixed(4)),
+                '8xD': parseFloat((row['8xD'] * factor).toFixed(4)),
+                '12xD': parseFloat((row['12xD'] * factor).toFixed(4)),
+                '15xD': parseFloat((row['15xD'] * factor).toFixed(4))
+            };
+        });
+    }
+
+    /** Linearly interpolates Fd between diameter table rows for the selected L/D. */
+    function interpolateFd(D, lengthType, toolType) {
+        const table = toolType === 'HM' ? getAdjustedHMTable() : FdTableHSS;
+
+        if (D < 0.5) D = 0.5;
+        if (D > 25) D = 25;
+
+        const lower = table.slice().reverse().find(row => row.D <= D);
+        const upper = table.find(row => row.D > D);
+
+        if (!upper || lower.D === D) return lower[lengthType];
+
+        const ratio = (D - lower.D) / (upper.D - lower.D);
+        return parseFloat((lower[lengthType] + ratio * (upper[lengthType] - lower[lengthType])).toFixed(4));
+    }
+
+    function getAdjustmentFactorDisplay(D, toolType) {
+        if (toolType === 'HSS') {
+            return '1.00 (no reduction)';
+        }
+        const factor = getCurveAdjustmentFactor(D);
+        const reduction = ((1 - factor) * 100).toFixed(0);
+        return `${factor.toFixed(2)} (${reduction}% reduction)`;
+    }
+
+    /** Updates read-only helper texts under Cooling Method and Drill Length (L/D). */
+    function updateDrillingHints(toolType, coolantMethod, lengthType, diameter) {
+        const coolantHintEl = document.getElementById('coolant-hint');
+        if (coolantHintEl) {
+            if (toolType === 'HSS') {
+                coolantHintEl.textContent = 'HSS is locked to external flood cooling (pecking recommended).';
+            } else if (coolantMethod === 'with_channel' && (lengthType === '5xD' || lengthType === '8xD')) {
+                coolantHintEl.textContent = 'Internal coolant flushes chips continuously (Through — no pecking).';
+            } else if (coolantMethod === 'with_channel') {
+                coolantHintEl.textContent = 'At 12xD–15xD under standard pump pressure, full-retract pecking is still recommended.';
+            } else {
+                coolantHintEl.textContent = 'External flood cooling — Vc/Fd reduced and full-retract pecking recommended.';
+            }
+        }
+
+        const lengthHintEl = document.getElementById('length-hint');
+        if (lengthHintEl) {
+            const ldMult = parseInt(lengthType, 10) || 0;
+            if (!diameter || diameter < 0.5 || diameter > 25 || ldMult <= 0) {
+                lengthHintEl.textContent = 'Enter a valid drill diameter (0.5–25 mm) to see max hole depth.';
+            } else {
+                const maxDepth = diameter * ldMult;
+                const vcReduction = Math.round((1 - (lengthFactors[lengthType] || 1.0)) * 100);
+                const vcSuffix = vcReduction > 0 ? ` · Vc −${vcReduction}%` : '';
+                if (ldMult >= 8) {
+                    const pilotStr = toolType === 'HM'
+                        ? `pilot 1.5–2×D (${formatDecimal(diameter * 1.5, 1)}–${formatDecimal(diameter * 2, 1)} mm) first`
+                        : `pilot 1.5–2×D (${formatDecimal(diameter * 1.5, 1)}–${formatDecimal(diameter * 2, 1)} mm) with short stub drill first`;
+                    lengthHintEl.textContent = `Max depth: ${formatDecimal(maxDepth, 1)} mm (${lengthType}) · ${pilotStr}${vcSuffix}.`;
+                } else {
+                    const entryStr = toolType === 'HM' ? 'standard rigid entry' : 'spot/center drill recommended';
+                    lengthHintEl.textContent = `Max depth: ${formatDecimal(maxDepth, 1)} mm (${lengthType}) · ${entryStr}${vcSuffix}.`;
+                }
+            }
+        }
+    }
+
+    // =====================================================================
+    // Main Calculation and Result Rendering
+    // =====================================================================
+    function calculateCuttingData() {
+        const toolType = document.getElementById('toolType').value;
+        const materialKey = document.getElementById('material').value;
+        const lengthType = document.getElementById('length').value;
+
+        updateCoolantUI(toolType);
+
+        const coolantMethod = document.querySelector('input[name="coolantMethod"]:checked').value;
+        const diameter = parseFloat(document.getElementById('diameter').value.replace(',', '.'));
+        const maxRpm = parseFloat(document.getElementById('maxRpm').value.replace(',', '.'));
+
+        updateDrillingHints(toolType, coolantMethod, lengthType, diameter);
+
+        const resultsDiv = document.getElementById('results');
+        const badge = document.getElementById('toolBadge');
+
+        badge.textContent = toolType;
+        badge.className = `tool-badge tool-${toolType.toLowerCase()}`;
+
+        resultsDiv.classList.remove('ready');
+        resultsDiv.innerHTML = `<p style="color:var(--text-light); text-align:center; padding:20px 0;">
+            Fill in the fields above to calculate cutting data
+        </p>`;
+
+        const missing = [];
+        if (!materialKey) missing.push('Material');
+        if (!lengthType) missing.push('Drill Length');
+        if (!diameter || diameter < 0.5 || diameter > 25) missing.push('Diameter (0.5–25 mm)');
+
+        if (missing.length > 0) {
+            resultsDiv.innerHTML += `<p class="missing">Missing: ${missing.join(', ')}</p>`;
+            return;
+        }
+
+        const data = toolType === 'HM' ? materialDataHM : materialDataHSS;
+        if (!data[materialKey]) {
+            resultsDiv.innerHTML = '<p class="missing">Selected material is not supported for this tool type.</p>';
+            return;
+        }
+        const mat = data[materialKey];
+
+        // 1. Interpolate base diameter feed factor Fd (includes HM curve adjustment)
+        const Fd_base = interpolateFd(diameter, lengthType, toolType);
+
+        // 2. Apply coolant multipliers for HM (HSS tables already assume external flood)
+        let coolantFd = 1.0;
+        let coolantVc = 1.0;
+        if (toolType === 'HM') {
+            coolantFd = coolantFactors[coolantMethod].Fd[lengthType] || 1.0;
+            coolantVc = coolantFactors[coolantMethod].Vc[lengthType] || 1.0;
+        }
+
+        const Fd = Fd_base * coolantFd;
+
+        // 3. Final feed per revolution Fn = Fd * Fm
+        const Fn = mat.Fm * Fd;
+
+        // 4. Effective cutting speed after L/D and coolant multipliers
+        const lengthFactor = lengthFactors[lengthType] || 1.0;
+        const Vc_effective = mat.Vc_safe * lengthFactor * coolantVc;
+
+        // 5. Spindle speed N and Max RPM cap
+        const n_calc = (Vc_effective * 1000) / (Math.PI * diameter);
+        let n_final = Math.round(n_calc);
+        let actualVc = Vc_effective;
+        let Vf_final = Math.round(Fn * n_calc);
+        let capped = false;
+
+        if (maxRpm > 0 && n_calc > maxRpm) {
+            n_final = Math.round(maxRpm);
+            Vf_final = Math.round(Fn * n_final);
+            actualVc = (n_final * Math.PI * diameter) / 1000;
+            capped = true;
+        }
+
+        const adjFactorDisplay = getAdjustmentFactorDisplay(diameter, toolType);
+        const materialFactorDisplay = mat.Fm.toFixed(3);
+
+        // Coolant display rows
+        let coolantRow = '';
+        if (toolType === 'HM') {
+            const coolantLabel = coolantMethod === 'with_channel'
+                ? 'With Coolant Channel'
+                : 'Without Coolant Channel';
+            coolantRow = `<p><strong>Cooling Method:<span class="tooltip" data-tooltip="Selected cooling method." tabindex="0">?</span></strong><span>${coolantLabel}</span></p>`;
+        } else {
+            coolantRow = `<p><strong>Cooling Method:<span class="tooltip" data-tooltip="HSS drills are calibrated for external flood cooling (no internal channels)." tabindex="0">?</span></strong><span>Without Coolant Channel</span></p>`;
+        }
+
+        let coolantFdRow = '';
+        if (toolType === 'HM' && coolantFd < 1.0) {
+            coolantFdRow = `<p><strong>Coolant Fd Factor:<span class="tooltip" data-tooltip="Applied feed reduction due to cooling method and hole depth." tabindex="0">?</span></strong><span>${coolantFd.toFixed(2)}</span></p>`;
+        }
+
+        // 6. Pecking recommendation: "Through" only for 5xD-8xD HM with internal channels
+        let peckDisplay;
+        if (toolType === 'HM' && coolantMethod === 'with_channel' && (lengthType === '5xD' || lengthType === '8xD')) {
+            peckDisplay = 'Through';
+        } else {
+            const peckMax = peckFactors[materialKey] * peckLengthFactors[lengthType] * diameter;
+            const peckMin = peckMax * 0.5;
+            const peckDecimals = peckMax < 1 ? 2 : 1;
+            peckDisplay = `${formatDecimal(peckMin, peckDecimals)} – ${formatDecimal(peckMax, peckDecimals)} <sub>mm</sub>`;
+        }
+
+        // 7. Anti-rubbing check on 2-flute feed per edge (Fn / 2)
+        const fzPerEdge = Fn / 2;
+        const minFz = toolType === 'HSS'
+            ? Math.max(0.004, 0.0018 * diameter)
+            : ((materialKey === 'steel_60hrc' || materialKey === 'steel_50hrc')
+                ? Math.max(0.006, 0.0022 * diameter)
+                : Math.max(0.008, 0.0028 * diameter));
+        const rubbingWarning = fzPerEdge < minFz
+            ? `<p class="rubbing-warning">⚠️ Rubbing risk: Very low feed per edge (${formatDecimal(fzPerEdge, 3)} mm/edge) — risk of rubbing and work-hardening. Consider shorter L/D, through-coolant, or solid carbide.</p>`
+            : '';
+
+        // 8. Render results card
+        resultsDiv.classList.add('ready');
+        resultsDiv.innerHTML = `
+            <h2>Results</h2>
+            <div class="result-line"><strong>Spindle Speed N [rpm]:<span class="tooltip" data-tooltip="Calculated spindle speed. Red text = limited by Machine Max RPM." tabindex="0">?</span></strong>
+                <span class="value ${capped ? 'capped' : ''}">${n_final.toLocaleString('en')}${capped ? ' *' : ''}</span>
+            </div>
+            <div class="result-line"><strong>Feed Rate V<sub>f</sub> [mm/min]:<span class="tooltip" data-tooltip="Programmed axial feed rate (Fn x N)." tabindex="0">?</span></strong>
+                <span class="value">${Vf_final.toLocaleString('en')}</span>
+            </div>
+            ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
+            ${rubbingWarning}
+
+            <div class="details-box">
+                ${coolantRow}
+                <p><strong>Pecking:<span class="tooltip" data-tooltip="Recommended peck depth with full retract to clear chips. 5xD–8xD through-coolant HM drills show 'Through'; 12xD+ uses pecking under standard pump pressure." tabindex="0">?</span></strong><span>${peckDisplay}</span></p>
+                <p><strong>Drill Length:<span class="tooltip" data-tooltip="Selected L/D hole depth ratio." tabindex="0">?</span></strong><span>${lengthType}</span></p>
+                <p><strong>Feed per Rev f<sub>n</sub>:<span class="tooltip" data-tooltip="Total feed per revolution for a 2-flute drill (Fn = Fd × Fm)." tabindex="0">?</span></strong><span>${formatDecimal(Fn, 3)} <sub>mm/rev</sub></span></p>
+                <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed after L/D, coolant, and Max RPM limits." tabindex="0">?</span></strong><span class="${capped ? 'capped' : ''}">${formatDecimal(actualVc, 1)} <sub>m/min</sub></span></p>
+                <p><strong>Diameter Factor Fd:<span class="tooltip" data-tooltip="Effective diameter feed factor (interpolated × coolant)." tabindex="0">?</span></strong><span>${formatDecimal(Fd, 4)}</span></p>
+                ${coolantFdRow}
+                <p><strong>Tool Adj. Factor:<span class="tooltip" data-tooltip="Diameter-based curve adjustment factor applied to HM drills." tabindex="0">?</span></strong><span>${adjFactorDisplay}</span></p>
+                <p><strong>Material Adj. Factor (Fm):<span class="tooltip" data-tooltip="Material multiplier scaling feed for machinability." tabindex="0">?</span></strong><span>${materialFactorDisplay}</span></p>
+            </div>
+        `;
+    }
+
+    // =====================================================================
+    // Initialization
+    // =====================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+        populateMaterialOptions(document.getElementById('toolType').value, 'soft_steel');
+
+        document.getElementById('toolType').addEventListener('change', (e) => {
+            populateMaterialOptions(e.target.value);
+            calculateCuttingData();
+        });
+
+        document.querySelectorAll('#material, #length, #diameter, #maxRpm').forEach(el => {
+            el.addEventListener('input', calculateCuttingData);
+            el.addEventListener('change', calculateCuttingData);
+        });
+
+        document.querySelectorAll('input[name="coolantMethod"]').forEach(el => {
+            el.addEventListener('change', calculateCuttingData);
+        });
+
+        calculateCuttingData();
+    });
+</script>
+<script src="theme.js"></script>
+</body>
+</html>

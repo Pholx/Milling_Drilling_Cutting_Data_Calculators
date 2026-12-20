@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dynamic Milling Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <button class="theme-toggle" id="themeToggle">🌙</button>
+
+        <header>
+            <div class="tool-badge tool-hm" id="toolBadge">HM</div>
+            <h1>Dynamic Milling Calculator</h1>
+            <p class="subtitle">Dynamic Milling – Solid Carbide End Mill (1–20 mm)</p>
+
+            <div class="header-actions">
+                <a href="../index.html" class="back-btn">← Calculators</a>
+                <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+            </div>
+        </header>
+
+        <main>
+            <!-- ============================================================ -->
+            <!-- SECTION 1: Tool & Material                                    -->
+            <!-- ============================================================ -->
+            <div class="section-title">Tool & Material</div>
+
+            <div class="form-group">
+                <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Sets recommended Vc, base fz, stepover ae, and safe ramp angle limits." tabindex="0">?</span></label>
+                <select id="material">
+                    <!-- Populated dynamically from toolData -->
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="diameter">Cutter Diameter D [mm]:<span class="tooltip" data-tooltip="Cutter diameter in mm. Controls fz table lookup, radial stepover width ae (mm), and minimum safe toolpath radius." tabindex="0">?</span></label>
+                <select id="diameter">
+                    <option value="1">1 mm</option><option value="2">2 mm</option><option value="3">3 mm</option>
+                    <option value="4">4 mm</option><option value="5">5 mm</option><option value="6">6 mm</option>
+                    <option value="8">8 mm</option><option value="10">10 mm</option>
+                    <option value="12" selected>12 mm</option><option value="16">16 mm</option>
+                    <option value="20">20 mm</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="toolType">Tool Type:<span class="tooltip" data-tooltip="Standard end mills have smooth edges. Roughing (corncob) end mills break chips into segments, allowing +38% chip load and +15% Vc." tabindex="0">?</span></label>
+                <select id="toolType">
+                    <option value="standard" selected>Standard End Mill</option>
+                    <option value="roughing">Roughing End Mill (Corncob)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="z">Number of Flutes z:<span class="tooltip" data-tooltip="Number of cutting edges. Fewer flutes allow higher feed per tooth; more flutes require lower radial engagement (ae) to manage heat and flute chip space." tabindex="0">?</span></label>
+                <input type="number" id="z" value="4" step="1" min="1" max="12" inputmode="numeric">
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="zHint">
+                    Changing the flute count updates the recommended radial engagement automatically.
+                </p>
+            </div>
+
+            <hr>
+
+            <!-- ============================================================ -->
+            <!-- SECTION 2: Strategy                                          -->
+            <!-- ============================================================ -->
+            <div class="section-title">Strategy</div>
+
+            <div class="form-group">
+                <label for="aePercent">Radial Engagement a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Radial stepover percentage. Automatically scaled for material and flute count. Lower ae extends tool life by reducing heat." tabindex="0">?</span></label>
+                <input type="number" id="aePercent" value="12" step="any" min="1" max="100" inputmode="decimal">
+                <p class="warning-text" id="aeWarning" style="display:none; margin-top:6px;"></p>
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="aeHint"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="rampAngle">Ramping Angle α [°]:<span class="tooltip" data-tooltip="Helical ramping angle for entry. Shallower angles allow higher feed; steeper angles increase axial load and reduce feed." tabindex="0">?</span></label>
+                <select id="rampAngle">
+                    <option value="0.5">0.5°</option><option value="1.0">1.0°</option><option value="1.5">1.5°</option>
+                    <option value="2.0" selected>2.0°</option><option value="2.5">2.5°</option><option value="3.0">3.0°</option>
+                    <option value="4.0">4.0°</option><option value="5.0">5.0°</option><option value="7.0">7.0°</option>
+                    <option value="10.0">10.0°</option>
+                </select>
+                <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="rampHint"></p>
+            </div>
+
+            <hr>
+
+            <!-- ============================================================ -->
+            <!-- SECTION 3: Cutting Data (Editable)                            -->
+            <!-- ============================================================ -->
+            <div class="section-title">Cutting Data (Editable)</div>
+
+            <div class="form-group">
+                <label for="vc">Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Surface cutting speed. Automatically updated when material changes. Roughing tools add +15% Vc." tabindex="0">?</span></label>
+                <input type="number" id="vc" value="160" step="any" min="1" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="4-flute reference feed per tooth before multipliers. Scaled by tool type, flute factor, and chip thinning compensation." tabindex="0">?</span></label>
+                <input type="number" id="fzInitial" value="0.032" step="any" min="0.001" inputmode="decimal">
+            </div>
+
+            <div class="form-group">
+                <label for="maxRpm">Machine Max Spindle Speed [RPM]:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+                <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- RESULTS                                                      -->
+            <!-- ============================================================ -->
+            <div class="results" id="results">
+                <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                    Fill in the fields above to calculate cutting data
+                </p>
+            </div>
+
+            <!-- Guide & Theory Modal -->
+            <div id="theoryModal" class="modal">
+                <div class="modal-content">
+                    <span class="close-btn" id="closeModal">&times;</span>
+                    <h2>Guide & Theory: Dynamic Milling</h2>
+
+                    <h3>How This Calculator Works</h3>
+                    <ul>
+                        <li><strong>Trochoidal / Dynamic Milling:</strong> Combines full axial depth of cut (typically 1.5–2&times;<i>D</i>) with low radial stepover (<i>a</i><sub>e</sub> = 4–15% of <i>D</i>). This spreads wear along the full flute length instead of just the bottom 1–2 mm corner.</li>
+                        <li><strong>Chip Thinning + 1.55&times; HSM Boost:</strong> At small stepovers, the geometric chip becomes much thinner than the programmed <i>f</i><sub>z</sub>. The calculator compensates with radial chip thinning plus a 1.55&times; thermal HSM boost (capped at 3.5&times; total) so the edge shears cleanly without rubbing.</li>
+                        <li><strong>Minimum Toolpath Radius:</strong> Program CAM corner/trochoidal arcs at least <strong><i>R</i> &ge; <i>D</i>/2</strong> (ideally 0.6–0.7&times;<i>D</i>) and enable feed reduction in tight corners to prevent the engagement angle from spiking.</li>
+                    </ul>
+
+                    <h3>Coolant & Practical Setup Tips</h3>
+                    <p>For a rigid CNC mill with standard flood pressure and allround carbide end mills:</p>
+                    <ul>
+                        <li><strong>Dry + Compressed Air Blast for Steels:</strong> In soft/hard steel, Toolox, and hardened steels, run <strong>dry with strong air blast</strong>. Standard flood coolant thermally shocks coated carbide during interrupted dynamic arcs, causing micro-chipping. Chips are thin enough for air to clear them cleanly.</li>
+                        <li><strong>Flood Coolant for Stainless & Aluminum:</strong> Use generous flood coolant in austenitic stainless steel (lubricates and cools slow thermal conduction) and aluminum (prevents chip welding in the flutes).</li>
+                        <li><strong>Helical Entry:</strong> Never plunge straight down with a standard end mill. Ramp helically at the displayed ramp feed and use a helix diameter around 1.4–1.8&times;<i>D</i> for clean chip evacuation.</li>
+                    </ul>
+
+                    <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                    <ul>
+                        <li><strong>Premature flute chipping in steel or Toolox:</strong> Usually thermal shock from running flood coolant on coated carbide, or programming <i>a</i><sub>e</sub> too high for the flute count. Turn off coolant and run compressed air blast, or drop <i>a</i><sub>e</sub> by 20%.</li>
+                        <li><strong>Heavy squealing or spikes in tight inside corners:</strong> Effective wrap angle is climbing past 90°. Increase minimum CAM toolpath radius above <i>D</i>/2 (try 0.7&times;<i>D</i>) and turn on CAM corner feed slowdown.</li>
+                        <li><strong>Chip welding / smearing in aluminum or stainless:</strong> Increase flood coolant aim into the slot, drop flute count (2–3 flutes for aluminum), or raise base <i>f</i><sub>z</sub> so actual <i>h</i><sub>m</sub> clears the edge hone cleanly.</li>
+                        <li><strong>End mill deflection or tapered walls:</strong> Too much flute stickout for the stepover. Shorten overhang in the collet/shrink holder, reduce <i>a</i><sub>e</sub> by 20–30%, and leave 0.1–0.2 mm radial stock for the dedicated Finishing pass.</li>
+                    </ul>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer>Cutting Data PRO – created by Pholx</footer>
+
+    <script src="milling_tool_data.js"></script>
+    <script>
+        // =====================================================================
+        // UI INITIALIZATION AND EVENT HANDLING
+        // =====================================================================
+        function populateMaterialOptions() {
+            const select = document.getElementById('material');
+            select.innerHTML = '';
+
+            for (const key in toolData) {
+                if (!Object.prototype.hasOwnProperty.call(toolData, key)) continue;
+                const option = document.createElement('option');
+                option.value = key;
+                option.textContent = toolData[key].name;
+                select.appendChild(option);
+            }
+
+            if (toolData.soft_steel) {
+                select.value = 'soft_steel';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            populateMaterialOptions();
+            setupEventListeners();
+            updateStandardValues();
+        });
+    </script>
+    <script src="theme.js"></script>
+</body>
+</html>

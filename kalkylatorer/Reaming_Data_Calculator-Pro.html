@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reaming Calculator | Cutting Data PRO</title>
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hm" id="toolBadge">HM</div>
+        <h1>Reaming Calculator</h1>
+        <p class="subtitle">Reaming – Carbide & HSS (1–40 mm)</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <div class="section-title">Input Parameters</div>
+
+        <div class="form-group">
+            <label for="toolType">Tool Material:<span class="tooltip" data-tooltip="Select the reamer material. Solid Carbide (HM) supports higher cutting speed; HSS is tougher if alignment or hole condition is imperfect." tabindex="0">?</span></label>
+            <select id="toolType">
+                <option value="HM" selected>Carbide (HM)</option>
+                <option value="HSS">High-Speed Steel (HSS)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Internal Coolant:<span class="tooltip" data-tooltip="Through-tool coolant gives a slight Vc (+10%) and fz (+5%) boost by lubricating the cutting edges directly." tabindex="0">?</span></label>
+            <div class="mode-selector" id="coolantSelector">
+                <input type="radio" id="coolantYes" name="coolantMethod" value="with_coolant">
+                <label for="coolantYes">With Internal Coolant</label>
+                <input type="radio" id="coolantNo" name="coolantMethod" value="without_coolant" checked>
+                <label for="coolantNo">Without Internal Coolant</label>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="coolant-hint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Controls Vc, feed factor Fm, and pre-drill reaming allowance." tabindex="0">?</span></label>
+            <select id="material">
+                <!-- Populated dynamically from materialDataHM / materialDataHSS -->
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="diameter">Reamer Diameter [mm]:<span class="tooltip" data-tooltip="Nominal finished reamer diameter in mm. Valid range: 1–40 mm." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="10.0" step="0.1" min="1" max="40" placeholder="e.g. 10.0" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="teeth">Number of Teeth z:<span class="tooltip" data-tooltip="Number of flutes/cutting edges on the reamer. Auto-suggested from diameter, or edit manually." tabindex="0">?</span></label>
+            <input type="number" id="teeth" value="6" step="1" min="3" max="16" inputmode="numeric">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="teeth-hint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" placeholder="e.g. 12000" inputmode="numeric">
+        </div>
+
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: Reaming</h2>
+
+                <h3>How This Calculator Works</h3>
+                <ul>
+                    <li><strong>Controlled Finishing Operation:</strong> Reaming produces tight diameter tolerances (typically H7) and smooth surface finishes by removing only a small, consistent radial stock allowance from a pre-drilled or bored hole.</li>
+                    <li><strong>Feed & Speed Scaling:</strong> Table <i>f</i><sub>z</sub> scales with diameter and is multiplied by material factor <i>F</i><sub>m</sub> plus safety factors (0.85 for HM, 0.90 for HSS). Internal coolant adds +10% <i>V</i><sub>c</sub> and +5% <i>f</i><sub>z</sub>.</li>
+                    <li><strong>Material-Specific Allowance:</strong> Tough and hardened steels leave high radial cutting pressure. The calculator automatically reduces the pre-drill allowance by <strong>40% (0.6&times;)</strong> compared to soft steel to protect the reamer margins.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>Assuming a rigid CNC spindle with standard flood coolant pressure and allround reamers:</p>
+                <ul>
+                    <li><strong>Rich Emulsion / Lubrication:</strong> Unlike heavy roughing, reaming coolant works primarily as a <em>lubricant</em>. Use a slightly richer emulsion (8–12%) or cutting oil/mist so micro-particles cannot weld to the margin lands.</li>
+                    <li><strong>Constant Rotation & Feed:</strong> Never dwell or stop the spindle inside the hole. Feed in smoothly and retract at the same (or 2&times;) feed rate while keeping the spindle rotating forward (M03) — reversing or stopping scores the hole wall.</li>
+                    <li><strong>Helix Choice:</strong> Use left-hand spiral (pushes chips forward) for through-holes, and straight or right-hand flutes for blind holes so chips do not pack at the bottom.</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Oversize, tapered, or bell-mouthed holes:</strong> Almost always caused by spindle/holder runout (&gt; 0.01 mm) or misalignment with the pre-hole. Use a hydraulic/shrink-fit holder, a floating reamer holder, or pre-bore the hole straight before reaming.</li>
+                    <li><strong>Scored surface or built-up edge (BUE):</strong> Material is welding onto the cutting edge. Increase coolant concentration/flow, verify sharp cutting edges, or raise <i>V</i><sub>c</sub> slightly (especially in aluminum and austenitic stainless).</li>
+                    <li><strong>Reamer squealing, grabbing, or chipping:</strong> Pre-drill allowance is too large (check the displayed pre-drill diameter range), feed is too low (rubbing/work-hardening), or pre-drilling work-hardened the bore wall.</li>
+                    <li><strong>Chatter marks inside the bore:</strong> Too much stock allowance, dull lead chamfer, or excessive tool overhang. Reduce <i>V</i><sub>c</sub> by 15%, increase <i>f</i><sub>z</sub> slightly to stabilize engagement, and verify stock allowance.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="reaming_tool_data.js"></script>
+<script>
+    // =====================================================================
+    // Helper functions
+    // =====================================================================
+    const parseValue = (id, defaultValue = 0) => {
+        const value = parseFloat(String(document.getElementById(id).value).replace(',', '.'));
+        return isNaN(value) ? defaultValue : value;
+    };
+
+    const formatDecimal = (num, fixed) => {
+        if (isNaN(num)) return 'N/A';
+        const s = num.toFixed(fixed);
+        return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+    };
+
+    function updateToolBadge(toolType) {
+        const badge = document.getElementById('toolBadge');
+        if (!badge) return;
+        badge.textContent = toolType;
+        badge.className = `tool-badge tool-${toolType.toLowerCase()}`;
+    }
+
+    // =====================================================================
+    // Populate Material Dropdown (Preserves selection across HM <-> HSS switch)
+    // =====================================================================
+    function populateMaterialOptions(preferredKey) {
+        const toolType = document.getElementById('toolType').value;
+        const select = document.getElementById('material');
+        const data = toolType === 'HM' ? materialDataHM : materialDataHSS;
+        const targetKey = preferredKey || select.value || 'soft_steel';
+
+        select.innerHTML = '';
+        for (const key in data) {
+            if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+            select.appendChild(new Option(data[key].name, key));
+        }
+
+        if (Object.prototype.hasOwnProperty.call(data, targetKey)) {
+            select.value = targetKey;
+        } else if (Object.prototype.hasOwnProperty.call(data, 'soft_steel')) {
+            select.value = 'soft_steel';
+        }
+    }
+
+    // =====================================================================
+    // Auto-fill Recommended Teeth Count
+    // =====================================================================
+    let userEditedTeeth = false;
+
+    function updateRecommendedTeeth() {
+        if (userEditedTeeth) return;
+        const D = parseValue('diameter');
+        if (D <= 0) return;
+        document.getElementById('teeth').value = getRecommendedTeeth(D);
+    }
+
+    /** Updates read-only helper texts under Internal Coolant and Number of Teeth z. */
+    function updateReamingHints(coolantMethod, diameter) {
+        const coolantHintEl = document.getElementById('coolant-hint');
+        if (coolantHintEl) {
+            coolantHintEl.textContent = coolantMethod === 'with_coolant'
+                ? 'Through-tool coolant: +10% Vc and +5% fz applied.'
+                : 'External flood / rich emulsion (8–12%) recommended for lubrication and finish.';
+        }
+
+        const teethHintEl = document.getElementById('teeth-hint');
+        if (teethHintEl) {
+            if (diameter >= 1 && diameter <= 40) {
+                teethHintEl.textContent = `Typical for Ø${formatDecimal(diameter, 1)} mm: ${getRecommendedTeeth(diameter)} flutes — match your actual reamer.`;
+            } else {
+                teethHintEl.textContent = 'Enter a valid diameter (1–40 mm) to see typical flute count.';
+            }
+        }
+    }
+
+    // =====================================================================
+    // Main Calculation and Result Rendering
+    // =====================================================================
+    function calculateReamingData() {
+        const toolType = document.getElementById('toolType').value;
+        const materialKey = document.getElementById('material').value;
+        const coolantMethod = document.querySelector('input[name="coolantMethod"]:checked').value;
+
+        updateToolBadge(toolType);
+
+        const diameter = parseValue('diameter');
+        const teeth = Math.round(parseValue('teeth', 0));
+        const maxRpm = parseValue('maxRpm');
+        const resultsDiv = document.getElementById('results');
+
+        updateReamingHints(coolantMethod, diameter);
+
+        if (diameter < 1 || diameter > 40 || teeth < 3 || teeth > 16) {
+            resultsDiv.classList.remove('ready');
+            resultsDiv.innerHTML = `<p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Enter a valid diameter (1–40 mm) and number of teeth (3–16).</p>`;
+            return;
+        }
+
+        const data = toolType === 'HM' ? materialDataHM : materialDataHSS;
+        const mat = data[materialKey];
+        if (!mat) {
+            resultsDiv.classList.remove('ready');
+            resultsDiv.innerHTML = '<p class="missing">Selected material is not supported for this tool type.</p>';
+            return;
+        }
+
+        // 1. Effective cutting speed Vc with internal coolant and safety factor
+        const vcBase = mat.Vc;
+        const coolantVcFactor = coolantMethod === 'with_coolant' ? 1.10 : 1.00;
+        const vcSafety = toolType === 'HM' ? VC_SAFETY_FACTOR_HM : VC_SAFETY_FACTOR_HSS;
+        const Vc_effective = vcBase * coolantVcFactor * vcSafety;
+
+        // 2. Spindle speed N and Max RPM cap
+        const n_calc = (Vc_effective * K_1000) / (PI * diameter);
+        let n_final = Math.round(n_calc);
+        let actualVc = Vc_effective;
+        let capped = false;
+
+        if (maxRpm > 0 && n_calc > maxRpm) {
+            n_final = Math.round(maxRpm);
+            actualVc = (n_final * PI * diameter) / K_1000;
+            capped = true;
+        }
+
+        // 3. Feed per tooth, feed per rev, and table feed Vf (scales with Fm)
+        const fzBase = getFzFromTable(diameter, toolType);
+        const fzSafety = toolType === 'HM' ? FZ_SAFETY_FACTOR_HM : FZ_SAFETY_FACTOR_HSS;
+        const coolantFzFactor = coolantMethod === 'with_coolant' ? 1.05 : 1.00;
+
+        const fz_effective = fzBase * fzSafety * coolantFzFactor * mat.Fm;
+        const f_rev = fz_effective * teeth;
+        const Vf = Math.round(n_final * f_rev);
+
+        // 4. Pre-drill diameter range from material-adjusted allowance
+        const allowance = getAllowance(diameter, materialKey);
+        const preDrillMin = diameter - allowance.max;
+        const preDrillMax = diameter - allowance.min;
+
+        // 5. Aluminum BUE guidance and Anti-Rubbing guard
+        const isAluminum = materialKey === 'nonferrous';
+        const aluminumWarning = isAluminum
+            ? `<p class="warning-text">* Aluminum / Copper: Use a sharp reamer, generous emulsion/lubrication, and maintain full feed to prevent built-up edge (BUE) at hole entry.</p>`
+            : '';
+        const minFz = Math.max(0.004, 0.0014 * diameter);
+        const rubbingWarning = fz_effective < minFz
+            ? `<p class="rubbing-warning">⚠️ Rubbing risk: Very low feed per tooth (${formatDecimal(fz_effective, 4)} mm/z) — risk of rubbing and work-hardening. Check diameter, flute count, or coolant.</p>`
+            : '';
+
+        // 6. Render results card
+        resultsDiv.classList.add('ready');
+        resultsDiv.innerHTML = `
+            <h2>Results</h2>
+            <div class="result-line">
+                <strong>Spindle Speed N [rpm]:<span class="tooltip" data-tooltip="Calculated spindle speed. Red text = limited by Machine Max RPM." tabindex="0">?</span></strong>
+                <span class="value ${capped ? 'capped' : ''}">${n_final.toLocaleString('en')}${capped ? ' *' : ''}</span>
+            </div>
+            <div class="result-line">
+                <strong>Feed Rate V<sub>f</sub> [mm/min]:<span class="tooltip" data-tooltip="Programmed axial feed rate (fn × N)." tabindex="0">?</span></strong>
+                <span class="value">${Vf.toLocaleString('en')}</span>
+            </div>
+            ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
+            ${rubbingWarning}
+
+            <div class="details-box">
+                <p><strong>Pre-drill hole:<span class="tooltip" data-tooltip="Recommended pre-drilled/bored hole diameter before reaming to leave the target allowance." tabindex="0">?</span></strong><span>${formatDecimal(preDrillMin, 2)} – ${formatDecimal(preDrillMax, 2)} <sub>mm</sub></span></p>
+                <p><strong>Reaming allowance:<span class="tooltip" data-tooltip="Total diameter stock to remove (40% smaller in tough/hardened steels)." tabindex="0">?</span></strong><span>${formatDecimal(allowance.min, 2)} – ${formatDecimal(allowance.max, 2)} <sub>mm</sub></span></p>
+                <p><strong>Feed per Tooth f<sub>z</sub>:<span class="tooltip" data-tooltip="Effective feed per cutting edge (table fz × safety × coolant × Fm)." tabindex="0">?</span></strong><span>${formatDecimal(fz_effective, 4)} <sub>mm/z</sub></span></p>
+                <p><strong>Feed per Rev f<sub>n</sub>:<span class="tooltip" data-tooltip="Total axial advance per spindle revolution (fz × z)." tabindex="0">?</span></strong><span>${formatDecimal(f_rev, 3)} <sub>mm/rev</sub></span></p>
+                <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed after conservative ${vcSafety}x safety factor, coolant bonus, and Max RPM cap." tabindex="0">?</span></strong><span class="${capped ? 'capped' : ''}">${formatDecimal(actualVc, 1)} <sub>m/min</sub></span></p>
+                <p><strong>Catalog Vc range:<span class="tooltip" data-tooltip="Manufacturer catalog Vc reference before the conservative ${vcSafety}x safety factor is applied." tabindex="0">?</span></strong><span>${mat.vcRange}</span></p>
+                <p><strong>Material factor Fm:<span class="tooltip" data-tooltip="Material multiplier adjusting feed per tooth for machinability." tabindex="0">?</span></strong><span>${formatDecimal(mat.Fm, 2)}</span></p>
+                <p><strong>Teeth z:<span class="tooltip" data-tooltip="Active number of cutting edges used in feed rate calculation." tabindex="0">?</span></strong><span>${teeth}</span></p>
+                <p><strong>Coolant:<span class="tooltip" data-tooltip="Selected coolant delivery method." tabindex="0">?</span></strong><span>${coolantMethod === 'with_coolant' ? 'Internal (through-tool)' : 'External / none'}</span></p>
+            </div>
+
+            ${aluminumWarning}
+        `;
+    }
+
+    // =====================================================================
+    // Initialization
+    // =====================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+        populateMaterialOptions('soft_steel');
+
+        document.getElementById('toolType').addEventListener('change', () => {
+            populateMaterialOptions();
+            userEditedTeeth = false;
+            updateRecommendedTeeth();
+            calculateReamingData();
+        });
+
+        document.getElementById('material').addEventListener('change', calculateReamingData);
+        document.getElementById('diameter').addEventListener('input', () => {
+            updateRecommendedTeeth();
+            calculateReamingData();
+        });
+        document.getElementById('maxRpm').addEventListener('input', calculateReamingData);
+        document.getElementById('teeth').addEventListener('input', () => {
+            userEditedTeeth = true;
+            calculateReamingData();
+        });
+
+        document.querySelectorAll('input[name="coolantMethod"]').forEach(el => {
+            el.addEventListener('change', calculateReamingData);
+        });
+
+        updateRecommendedTeeth();
+        calculateReamingData();
+    });
+</script>
+<script src="theme.js"></script>
+</body>
+</html>

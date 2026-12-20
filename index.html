@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cutting Data PRO | Calculators</title>
+
+    <!-- FOUC fix: apply saved theme to <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="manifest" href="manifest.json">
+
+    <link rel="stylesheet" href="kalkylatorer/style.css"> 
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <button class="theme-toggle" id="themeToggle">🌙</button>  
+        
+        <header>
+            <div class="logo-text">Cutting Data PRO</div>
+            <div class="subtitle">Select a calculator below</div>
+        </header>
+
+        <div class="calculator-list">
+            
+            <a href="kalkylatorer/Face_Milling_Data_Calculator-Pro.html" class="calc-item">
+                <span>Face Milling Data Calculator</span>
+            </a>
+            
+            <a href="kalkylatorer/Drilling_Data_Calculator-Pro.html" class="calc-item">
+                <span>Drilling Data Calculator</span>
+            </a>
+
+            <a href="kalkylatorer/Reaming_Data_Calculator-Pro.html" class="calc-item">
+                <span>Reaming Data Calculator</span>
+            </a>
+            
+            <a href="kalkylatorer/Milling_Data_Calculator-Pro.html" class="calc-item">
+                <span>Dynamic Milling Data Calculator</span>
+            </a>
+
+            <a href="kalkylatorer/Bull-Nose_Milling_Data_Calculator-Pro.html" class="calc-item">
+                <span>High-Feed / Bull Nose Data Calculator</span>
+            </a>
+
+            <a href="kalkylatorer/Ball-Nose_3D_Data_Calculator-Pro.html" class="calc-item">
+                <span>Ball Nose 3D Data Calculator</span>
+            </a>
+
+            <a href="kalkylatorer/Chamfer_Data_Calculator-Pro.html" class="calc-item">
+                <span>Chamfer Data Calculator</span>
+            </a>
+
+            <a href="kalkylatorer/Helical-Chamfer_Data_Calculator-Pro.html" class="calc-item">
+                <span>Helical Chamfer Data Calculator</span>
+            </a>
+            
+            <a href="kalkylatorer/T-slot_Milling_Data_Calculator-Pro.html" class="calc-item">
+                <span>T-Slot Milling Data Calculator</span>
+            </a>
+            
+            <a href="kalkylatorer/Slitting-cutter_Data_Calculator-Pro.html" class="calc-item">
+                <span>Slitting Cutter Data Calculator</span>
+            </a>
+
+        </div>
+
+    </div>
+        <footer>
+			Cutting Data PRO – created by Pholx
+		</footer>
+    
+<script src="kalkylatorer/theme.js"></script>
+</body>
+</html>

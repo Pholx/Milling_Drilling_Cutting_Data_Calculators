@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>T-Slot Milling Calculator | Cutting Data PRO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- FOUC fix: Apply the saved theme on <html> BEFORE first render. -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved || (prefersDark ? 'dark' : 'light');
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { /* localStorage may be blocked */ }
+        })();
+    </script>
+
+    <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<div class="container">
+    <button class="theme-toggle" id="themeToggle">🌙</button>
+
+    <header>
+        <div class="tool-badge tool-hss" id="toolBadge">HSS</div>
+        <h1>T-Slot Milling Calculator</h1>
+        <p class="subtitle" id="headerSubtext">Full Slotting (100% Radial Engagement)</p>
+
+        <div class="header-actions">
+            <a href="../index.html" class="back-btn">← Calculators</a>
+            <button id="theoryBtn" class="theory-btn">📖 Guide & Theory</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- ============================================================ -->
+        <!-- SECTION 1: Mode & Tool                                        -->
+        <!-- ============================================================ -->
+        <div class="section-title">Mode & Tool</div>
+
+        <div class="mode-selector">
+            <input type="radio" id="modeTSlotFull" name="calcMode" value="tslot_full" checked>
+            <label for="modeTSlotFull">Full Slotting (ae=100%)</label>
+            <input type="radio" id="modeTSlotSide" name="calcMode" value="tslot_side">
+            <label for="modeTSlotSide">Side Milling (Low ae)</label>
+        </div>
+
+        <div class="form-group">
+            <label for="toolType">Tool Type:<span class="tooltip" data-tooltip="HSS and solid carbide T-slot cutters have more teeth and moderate fz; indexable cutters have fewer inserts (4–8) and much higher fz to prevent rubbing." tabindex="0">?</span></label>
+            <select id="toolType">
+                <option value="hss_solid" selected>HSS T-Slot Cutter</option>
+                <option value="hm_solid">Solid Carbide T-Slot Cutter</option>
+                <option value="hm_indexable">Indexable Insert T-Slot Cutter</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="diameterGroup">
+            <label for="diameter">Cutter Diameter D [mm]:<span class="tooltip" data-tooltip="T-slot cutter head diameter in mm (10–150 mm). For reference, Ø25 mm matches a standard M14 T-slot." tabindex="0">?</span></label>
+            <input type="number" id="diameter" value="25" step="1" min="10" max="150" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="material">Workpiece Material:<span class="tooltip" data-tooltip="Select the workpiece material. Controls Vc and the fz lookup table." tabindex="0">?</span></label>
+            <select id="material">
+                <!-- Populated dynamically by generateMaterialOptions() -->
+            </select>
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 2: Strategy                                          -->
+        <!-- ============================================================ -->
+        <div class="section-title">Strategy</div>
+
+        <div class="form-group" id="aePercentGroup">
+            <label for="aePercent">Radial Engagement a<sub>e</sub> [% of D]:<span class="tooltip" data-tooltip="Radial engagement. Typical side-milling range is 5–30% of D (chip thinning compensates lower ae). Locked to 100% in Full Slotting mode." tabindex="0">?</span></label>
+            <input type="number" id="aePercent" value="100" step="1" min="1" max="100" disabled inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="aeHint"></p>
+        </div>
+
+        <div class="form-group" id="overhangGroup">
+            <label for="overhang">Tool Overhang L [mm]:<span class="tooltip" data-tooltip="Tool overhang out of the holder. Above L/D = 2.5, Vc and fz are stepped down automatically to protect the narrow cutter neck from chatter." tabindex="0">?</span></label>
+            <input type="number" id="overhang" value="30" step="5" min="0" inputmode="decimal">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="overhangHint"></p>
+        </div>
+
+        <hr>
+
+        <!-- ============================================================ -->
+        <!-- SECTION 3: Cutting Data (Editable)                            -->
+        <!-- ============================================================ -->
+        <div class="section-title">Cutting Data (Editable)</div>
+
+        <div class="form-group">
+            <label for="vc">Cutting Speed Vc [m/min]:<span class="tooltip" data-tooltip="Surface cutting speed before L/D reduction. Updated automatically on tool type, material, or mode changes." tabindex="0">?</span></label>
+            <input type="number" id="vc" value="20" step="5" min="1" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Reference feed per tooth before L/D penalty, safety factor (0.90 HSS / 0.85 HM), Full Slot reduction (0.80x), or RCTF boost." tabindex="0">?</span></label>
+            <input type="number" id="fzInitial" value="0.063" step="0.001" min="0.001" inputmode="decimal">
+        </div>
+
+        <div class="form-group">
+            <label for="z">Number of Flutes z:<span class="tooltip" data-tooltip="Number of cutting edges (6–10 typical for HSS/Solid HM, 4–8 for Indexable). Changing z rescales base fz proportionally up to z=12." tabindex="0">?</span></label>
+            <input type="number" id="z" value="8" step="1" min="1" max="24" inputmode="numeric">
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:4px; line-height:1.4;" id="zHint"></p>
+        </div>
+
+        <div class="form-group">
+            <label for="maxRpm">Machine Max RPM:<span class="tooltip" data-tooltip="Maximum spindle speed of your machine (shared across all calculators). Limits N if calculated RPM exceeds this." tabindex="0">?</span></label>
+            <input type="number" id="maxRpm" value="12000" step="100" min="0" inputmode="numeric">
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- RESULTS                                                      -->
+        <!-- ============================================================ -->
+        <div class="results" id="results">
+            <p style="color:var(--text-light); text-align:center; padding:20px 0;">
+                Fill in the fields above to calculate cutting data
+            </p>
+        </div>
+
+        <!-- Guide & Theory Modal -->
+        <div id="theoryModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn" id="closeModal">&times;</span>
+                <h2>Guide & Theory: T-Slot Milling</h2>
+
+                <h3>How This Calculator Works</h3>
+                <ul>
+                    <li><strong>Two Operating Modes:</strong> <strong>Full Slotting (<i>a</i><sub>e</sub> = 100%)</strong> applies an extra <strong>0.80&times;</strong> feed safety reduction because chips are trapped inside three walls while driven through a slender neck. <strong>Side Milling</strong> unlocks <i>a</i><sub>e</sub> and applies normalized radial chip thinning (RCTF, capped at 2.0&times;) to keep actual chip thickness <i>h</i><sub>m</sub> clean.</li>
+                    <li><strong>Overhang L/D Protection:</strong> T-slot cutters have reduced neck cross-sections. Beyond <i>L</i>/<i>D</i> = 2.5, both <i>V</i><sub>c</sub> and <i>f</i><sub>z</sub> are progressively stepped down based on active overhang.</li>
+                    <li><strong>Indexable Insert Protection:</strong> Indexable cutters run fewer inserts with higher per-tooth loads so <i>h</i><sub>m</sub> clears typical edge hones without rubbing.</li>
+                </ul>
+
+                <h3>Coolant & Practical Setup Tips</h3>
+                <p>Assuming a rigid CNC mill with standard flood coolant pressure and allround T-slot cutters:</p>
+                <ul>
+                    <li><strong>Chip Evacuation Is Critical:</strong> Under standard pump pressure, flood coolant often cannot flush chips out of an enclosed T-slot. In steel, aim strong <strong>compressed air blast</strong> or direct nozzles straight along the slot entry — recutting a single trapped chip can snap the cutter neck instantly.</li>
+                    <li><strong>Rough the Open Slot Slightly Wider:</strong> Make sure the vertical throat slot is already roughed slightly wider than the T-cutter neck diameter so the shank/neck never rubs the slot walls.</li>
+                    <li><strong>Climb Mill Side Passes:</strong> When taking multiple radial side passes (e.g., widening an internal groove or recess), step out radially in 15–25% passes to keep radial pressure off the neck.</li>
+                </ul>
+
+                <h3>Shop-Floor Troubleshooting (Symptom &rarr; Action)</h3>
+                <ul>
+                    <li><strong>Sudden cutter neck snap:</strong> Almost always caused by chip packing/recutting inside the slot or driving into an under-sized vertical slot. Clear chips with strong air blast, reduce feed slightly in blind corners, and verify throat clearance.</li>
+                    <li><strong>Loud squeal or heavy chatter:</strong> Cutter overhang is too high for the active <i>V</i><sub>c</sub> and <i>f</i><sub>z</sub>. Verify actual overhang <i>L</i> is entered in the calculator, grip as short as possible, and reduce <i>V</i><sub>c</sub> by 15%.</li>
+                    <li><strong>Rough finish or built-up edge on slot ceiling/floor:</strong> Feed per tooth is too low (rubbing) or aluminum/stainless is welding to the teeth. Use generous lubrication/coolant in aluminum & stainless and keep <i>h</i><sub>m</sub> safely above the rubbing warning threshold.</li>
+                    <li><strong>Tapered or concave slot width:</strong> Cutter flexing under radial pressure. Switch to Side Milling with lighter radial stepover or take a quick zero-stock spring pass.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer>Cutting Data PRO – created by Pholx</footer>
+
+<script src="t-slot_milling_tool_data.js"></script>
+<script src="theme.js"></script>
+</body>
+</html>
