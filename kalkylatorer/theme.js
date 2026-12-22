@@ -14,7 +14,7 @@
     'use strict';
 
     // Keep APP_VERSION in sync with CACHE_NAME in service-worker.js
-    const APP_VERSION = 'v1.51.1';
+    const APP_VERSION = 'v1.52.0';
     // Capture currentScript.src synchronously before DOMContentLoaded clears it
     const SELF_SRC = (document.currentScript && document.currentScript.src) || '';
     const DEBUG = false;

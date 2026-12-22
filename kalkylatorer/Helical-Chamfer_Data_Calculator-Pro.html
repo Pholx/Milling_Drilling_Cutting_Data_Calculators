@@ -110,7 +110,7 @@
             </div>
 
             <div class="form-group">
-                <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Baseline feed per tooth for nominal tool diameter. Automatically scaled down when cutting close to the tool tip (floored at 0.30x)." tabindex="0">?</span></label>
+                <label for="fzInitial">Base Feed per Tooth f<sub>z</sub> [mm/z]:<span class="tooltip" data-tooltip="Baseline feed per tooth for nominal tool diameter. Automatically scaled down when cutting close to the tool tip (floored at 0.35x)." tabindex="0">?</span></label>
                 <input type="number" id="fzInitial" value="0.020" step="0.001" min="0.001" inputmode="decimal">
             </div>
 
@@ -134,16 +134,17 @@
 
                     <h3>How This Calculator Works</h3>
                     <ul>
-                        <li><strong>Finding the Path Radius Sweet Spot:</strong> Varying <strong>Path Radius (<i>R</i><sub>path</sub>)</strong> creates a clear peak in programmed feed. Too small a radius drastically shrinks center-line feed via circular compensation and steepens the ramp angle; too large a radius forces the tool tip closer to the center where cutting speed and stiffness drop. Adjust <i>R</i><sub>path</sub> up and down to maximize feed rate.</li>
+                        <li><strong>Exact 2-Circle Helical Engagement:</strong> Each 360° helical turn removes a radial slice <i>a</i><sub>e</sub> = min(chamfer width, Z-pitch &times; tan&nbsp;θ). The internal contact arc <strong>ψ</strong> is solved exactly with the Law of Cosines between path radius (<i>R</i><sub>path</sub>), active tool radius (<i>r</i><sub>top</sub>), and the previous turn.</li>
+                        <li><strong>True Tool-Center Chip Thickness:</strong> Because successive teeth translate the tool center by <i>f</i><sub>z,center</sub>, actual perpendicular chip thickness at the angled edge is <strong><i>h</i><sub>m</sub> = <i>f</i><sub>z,center</sub> &times; sin(min(90°, ψ)) &times; cos&nbsp;θ</strong> — no double-penalty circular reduction is applied on top of chip thickness.</li>
                         <li><strong>Engagement-Based RPM:</strong> Spindle speed is computed from the outer engagement diameter (<i>D</i><sub>engagement</sub>) at the surface of the chamfer — not the nominal body diameter — so actual <i>V</i><sub>c</sub> matches your target.</li>
-                        <li><strong>Chip Thinning, Ramp & Circular Compensation:</strong> Combines radial thinning (RCTF), axial cone thinning (ACTF = 1 / cos&nbsp;θ, e.g. 1.41&times; at 45°), helical ramp load reduction, and internal circular path scaling (2 &times; <i>R</i><sub>path</sub> / Hole Ø).</li>
+                        <li><strong>Thinning, Wrap-Angle & Ramp Compensation:</strong> Combines radial thinning (RCTF, capped at <strong>2.5&times;</strong>), axial cone thinning (ACTF = 1 / cos&nbsp;θ, e.g. 1.41&times; at 45°), smooth wrap-angle damping when <strong>ψ &gt; 90°</strong> (up to 0.75&times; at 180°), and helical ramp load reduction.</li>
                         <li><strong>Built-In Geometric Crash Guards:</strong> Blocks paths where the tip cannot reach past the pre-drill radius (<i>R</i><sub>path</sub> &gt; <i>R</i><sub>pre</sub>) or where the tool outer diameter is too small to reach the finished chamfer.</li>
                     </ul>
 
                     <h3>Coolant & Practical Setup Tips</h3>
                     <p>Built for rigid CNC machines with standard flood coolant and allround solid carbide chamfer/spot mills:</p>
                     <ul>
-                        <li><strong>Moderate Ramp Angles:</strong> Keep ramp angle around <strong>1.5–3.5°</strong> in steel and stainless, and slightly steeper (up to 4–6°) in aluminum for smooth downward slicing with minimal axial shock.</li>
+                        <li><strong>Moderate Ramp Angles:</strong> Keep ramp angle around <strong>2–5°</strong> in steel and stainless, <strong>1.5–3.5°</strong> in hardened steels, and <strong>3–7°</strong> in aluminum for smooth downward slicing with minimal axial shock (chamfer mills in pre-drilled holes handle steeper angles than solid end mills).</li>
                         <li><strong>Add a Flat Finish Circle at Bottom:</strong> Program 1 full constant-Z revolution at the bottom of the helix to erase the helical witness step and produce a clean, round chamfer.</li>
                         <li><strong>Coolant Strategy:</strong> Run steels/Toolox with air blast or flood if heavy chip evacuation is needed inside deep bores; always use generous flood coolant in stainless and aluminum to prevent built-up edge.</li>
                     </ul>
@@ -153,7 +154,7 @@
                         <li><strong>Uncut step or ridge inside the pre-drilled hole:</strong> Path radius (<i>R</i><sub>path</sub>) is too close to <i>R</i><sub>pre</sub>, or the physical tool has a flat tip instead of a sharp point. Reduce <i>R</i><sub>path</sub> slightly or adjust Z-depth for your tool's tip flat.</li>
                         <li><strong>Chatter or squealing during helical entry:</strong> Ramp angle is too steep or engagement is too close to a slender tip. Increase <i>R</i><sub>path</sub> slightly (within limits) or lower Z-pitch, and start with the <strong>Conservative</strong> feed rate.</li>
                         <li><strong>Burrs rolling over into the bore:</strong> Feed per tooth at the cutting edge is too light (rubbing) or conventional direction is used. Ensure climb milling, increase <i>f</i><sub>z</sub>, or sweep <i>R</i><sub>path</sub> toward the feed sweet spot.</li>
-                        <li><strong>Helical feed looks unexpectedly low:</strong> When milling small bores with tiny <i>R</i><sub>path</sub>, tool center travels much less distance than the outer edge. Increase tool diameter if possible or adjust <i>R</i><sub>path</sub> upward toward the middle of the valid range.</li>
+                        <li><strong>High wrap angle or tight bore chatter:</strong> Very small <i>R</i><sub>path</sub> pushes internal contact arc ψ past 90° and increases heat/load. Increase <i>R</i><sub>path</sub> toward the middle of the valid range or reduce Z-pitch slightly.</li>
                     </ul>
                 </div>
             </div>

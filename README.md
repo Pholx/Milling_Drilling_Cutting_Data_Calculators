@@ -217,18 +217,20 @@ For HM tools in T-slot and slitting cutters the combined reduction is ~23%, for 
     Z_req        = chamfer_size / tan(θ/2)      Z-depth for the chamfer width
     Z_total      = Z_req + extra_Z              Total Z-depth
     D_eff        = 2 × Z_total × tan(θ/2)       Effective diameter at surface
-    ae           = chamfer_size                 Radial engagement
-    radialFactor = 1 + (√(D_eff / ae) − 1) × 0.75
+    ae           = chamfer_size / passes        Radial stepover per pass
+    sin(κ_rad)   = 2 × √(r × (1 − r))           (r = ae / D_eff < 0.5; else 1.0)
+    radialFactor = 1 / sin(κ_rad)
     axialFactor  = 1 / cos(θ/2)
-    ChipThinning = min(radialFactor × axialFactor × sizeFactor, 1.55)
+    ChipThinning = min(radialFactor × axialFactor × sizeFactor, 2.50)
     Vf_finish    = n × fz_bas × 0.75 × z
     Vf_std       = n × fz_bas × z
     Vf_prod      = n × fz_bas × ChipThinning × z
+    hm_prod      = fz_prod × sin(κ_rad) × cos(θ/2)
 
 **Why:**
 - **D_eff matters** because a 90° pointed tool engaged 1 mm into the material has an effective diameter of 2 mm at the surface, not 10 mm or 20 mm like a catalog diameter. Chip thinning and spindle speed must be based on the real cutting diameter.
 - **Extra Z depth** increases D_eff → higher base fz and smoother cutting on a sturdier part of the cone.
-- **Three feed rates** are provided: a conservative "finish" feed (75% of base), a standard feed for internal work, and a productive "prod" feed with damped radial/axial chip thinning (capped at 1.55×) for external chamfers.
+- **Three feed rates** are provided: a conservative "finish" feed (75% of base), a standard feed for internal work, and a productive "prod" feed with exact geometric radial/axial chip thinning (capped at 2.50×) for open contours and multi-pass roughing.
 
 **Result:** A targeted cutting speed and three feed rates for different finish requirements, all based on the actual engagement geometry rather than the tool's nominal size.
 
@@ -238,25 +240,32 @@ For HM tools in T-slot and slitting cutters the combined reduction is ~23%, for 
 
 **Takes into account:** Tool diameter, pre-drill hole diameter, final chamfer diameter, tool path radius, Z-pitch, ramp angle. 
 
-**Core idea:** In helical chamfering, adjusting the CAM path radius drastically changes which part of the chamfer mill is cutting the material. This creates a feed rate "Sweet Spot". The calculator auto-detects the effective tool engagement based on path radius and applies a physics engine to calculate the actual spindle RPM and feed limit. 
+**Core idea:** In helical chamfering, each 360° revolution removes a radial slice determined by Z-pitch and cone angle. The calculator solves the exact **2-circle Law-of-Cosines internal contact arc (ψ)** to compute true tool-center chip thickness (`hm`), engagement-based RPM, radial/axial chip thinning, wrap-angle damping, and volumetric ramp load.
 
 **Equations:**
 
     Z_req          = r_top / tan(θ/2)                   Z-depth required to reach final diameter
     D_engagement   = r_top × 2                          Max tool diameter cutting the surface
     N              = (Vc × 1000) / (π × D_engagement)   Engagement-based RPM
+    ae_turn        = min(R_h − R_p, pitch × tan(θ/2))   Radial slice per 360° turn
+    cos(ψ)         = (R_prev² − R_path² − r_top²) / (2 × R_path × r_top)
+    RCTF           = min(1 / sin(min(90°, ψ)), 2.5)     Radial Chip Thinning Factor
     ACTF           = 1 / cos(θ/2)                       Axial Chip Thinning Factor
+    wrapFactor     = 1 − ((ψ − 90°) / 90°) × 0.25       (when ψ > 90°; else 1.0)
     Ramp_reduction = (1 / cos(rampRad)) × (1 + sin(rampRad) × 0.35)
+    fz_center      = (fz_base × f_scale × RCTF × ACTF × wrapFactor) / Ramp_reduction
+    hm_actual      = fz_center × sin(min(90°, ψ)) × cos(θ/2)
     Vf_z           = Vf_center × sin(rampRad)           Vertical Z-axis helical drop rate
 
 **Why:**
 - **Engagement-based RPM:** Instead of calculating RPM from the nominal tool diameter, the RPM is based exactly on the outermost point of the tool currently cutting the material, ensuring proper cutting speeds.
-- **The Sweet Spot Engine:** If the path radius is too small, circular center compensation drastically lowers the machine feed. If the path radius is too large, the tool cuts purely with the weakest tip, forcing a lower base feed per tooth (Scale factor, floored at 0.30). The calculator guides the operator to balance these forces.
+- **Exact Tool-Center Chip Thickness:** Successive teeth translate the tool center by `fz_center`, so true perpendicular chip thickness depends on the exact 2-circle contact arc `ψ` and cone half-angle without double-penalizing feed via a separate circular scaling factor.
+- **Tip Size Scaling & Wrap-Angle Damping:** Cutting closer to the tool tip reduces `fz_base` via `f_scale` (floored at `0.35`), while tight path radii with `ψ > 90°` smoothly damp feed down to `0.75×` at `180°`.
 - **Volumetric Ramp compensation:** Steeper helical angles mean a larger physical plunge path per revolution. The 3D chip volume increases, which automatically triggers a feed rate reduction to protect the tool.
 - **Crash Detection:** If the path radius forces the tool outside its nominal diameter, or causes the tip to miss the pre-drilled hole (leaving an uncut step), the calculator automatically throws a geometric crash error.
 - **Input Validation:** Enforces flute count (`z` 1–12), non-negative pre-drilled hole diameter, positive Z-pitch, and ramp angles within `0.1°–45°`.
 
-**Result:** Required Z-depth, Engagement-based RPM, and a mathematically sound programmed Feed Rate (Vf Center) fully adjusted for axial thinning, radial thinning, circular compensation, and volumetric ramping.
+**Result:** Required Z-depth, Engagement-based RPM, and a mathematically sound tool-center Feed Rate (`Vf Center`, Conservative & Aggressive) verified against true perpendicular chip thickness (`hm`) at the cutting edge.
 
 ---
 
@@ -350,7 +359,7 @@ For HM tools in T-slot and slitting cutters the combined reduction is ~23%, for 
 
 When you change any file in the cache list (or update the app files) – bump CACHE_NAME in service-worker.js:
 
-    const CACHE_NAME = 'cutting-data-pro-cache-v1.51.1';
+    const CACHE_NAME = 'cutting-data-pro-cache-v1.52.0';
 
 This ensures that the users' cached version is cleared and replaced.
 

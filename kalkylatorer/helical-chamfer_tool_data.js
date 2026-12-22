@@ -6,9 +6,15 @@
 // =================================================================
 // TUNABLE PARAMETERS (Safe baseline values for allround HM chamfer mills)
 // -----------------------------------------------------------------
-// - RCTF_MAX : Maximum radial chip thinning multiplier (4.0x).
-// - f_scale floor (0.30) : Prevents excessive feed drop when cutting close
+// - RCTF_MAX (2.5) : Upper cap on internal helical radial chip thinning.
+// - WRAP_DAMP_MAX_REDUCTION (0.25) : Linear feed damping from 1.00x at
+//     contact arc ψ = 90° down to 0.75x at ψ = 180° (tight R_path).
+// - VF_LIMIT_WARNING (8000 mm/min) : Machine feed verification warning.
+// - f_scale floor (0.35) : Prevents excessive feed drop when cutting close
 //     to the chamfer mill tip.
+// - Physics model: Exact 2-circle Law-of-Cosines internal helical contact
+//     using per-turn slice ae_turn = min(R_h - R_p, pitch * tan(angle))
+//     and true perpendicular chip thickness hm = fz_center * sin(min(90°, ψ)) * cos(angle).
 // - toolData[mat].helical :
 //     * vc       : Surface speed [m/min] at max engagement diameter D_engagement.
 //     * fz_table : Nominal base feed per tooth [mm/z] by tool diameter D.
@@ -18,45 +24,47 @@
 
 const K_1000 = 1000;
 const PI = Math.PI;
-const RCTF_MAX = 4.0;
+const RCTF_MAX = 2.5;
+const WRAP_DAMP_MAX_REDUCTION = 0.25;
+const VF_LIMIT_WARNING = 8000;
 
 // Canonical 9-material order (Soft -> Hard)
 const toolData = {
     'nonferrous': {
         name: 'Aluminum / Copper (< 400 N/mm²)',
-        helical: { vc: 350, fz_table: { 1: 0.012, 2: 0.024, 3: 0.036, 4: 0.048, 5: 0.060, 6: 0.076, 8: 0.100, 10: 0.122, 12: 0.140, 16: 0.186, 20: 0.232 }, consFactor: 0.85, aggFactor: 1.20 }
+        helical: { vc: 350, fz_table: { 1: 0.012, 2: 0.024, 3: 0.036, 4: 0.048, 5: 0.060, 6: 0.076, 8: 0.100, 10: 0.122, 12: 0.140, 16: 0.186, 20: 0.232 }, consFactor: 0.85, aggFactor: 1.30 }
     },
     'cast_iron': {
         name: 'Cast Iron (180–250 HB / ~700 N/mm²)',
-        helical: { vc: 120, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.036, 8: 0.050, 10: 0.062, 12: 0.072, 16: 0.095, 20: 0.118 }, consFactor: 0.90, aggFactor: 1.15 }
+        helical: { vc: 120, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.036, 8: 0.050, 10: 0.062, 12: 0.072, 16: 0.095, 20: 0.118 }, consFactor: 0.90, aggFactor: 1.25 }
     },
     'soft_steel': {
         name: 'Steel: Soft (< 1080 N/mm²)',
-        helical: { vc: 140, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.035, 8: 0.048, 10: 0.059, 12: 0.070, 16: 0.092, 20: 0.114 }, consFactor: 0.90, aggFactor: 1.15 }
+        helical: { vc: 140, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.035, 8: 0.048, 10: 0.059, 12: 0.070, 16: 0.092, 20: 0.114 }, consFactor: 0.90, aggFactor: 1.25 }
     },
     'stainless_austenitic': {
         name: 'Stainless: Austenitic (< 850 N/mm²)',
-        helical: { vc: 80,  fz_table: { 1: 0.004, 2: 0.009, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.031, 8: 0.042, 10: 0.052, 12: 0.062, 16: 0.082, 20: 0.101 }, consFactor: 0.90, aggFactor: 1.10 }
+        helical: { vc: 80,  fz_table: { 1: 0.004, 2: 0.009, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.031, 8: 0.042, 10: 0.052, 12: 0.062, 16: 0.082, 20: 0.101 }, consFactor: 0.90, aggFactor: 1.25 }
     },
     'powder_steel': {
         name: 'Powder Steel (~250 HB / ~850 N/mm²)',
-        helical: { vc: 100, fz_table: { 1: 0.005, 2: 0.009, 3: 0.015, 4: 0.021, 5: 0.026, 6: 0.033, 8: 0.045, 10: 0.056, 12: 0.066, 16: 0.087, 20: 0.108 }, consFactor: 0.90, aggFactor: 1.10 }
+        helical: { vc: 100, fz_table: { 1: 0.005, 2: 0.009, 3: 0.015, 4: 0.021, 5: 0.026, 6: 0.033, 8: 0.045, 10: 0.056, 12: 0.066, 16: 0.087, 20: 0.108 }, consFactor: 0.90, aggFactor: 1.22 }
     },
     'hard_steel': {
         name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',
-        helical: { vc: 105, fz_table: { 1: 0.005, 2: 0.009, 3: 0.014, 4: 0.020, 5: 0.025, 6: 0.032, 8: 0.044, 10: 0.054, 12: 0.064, 16: 0.085, 20: 0.105 }, consFactor: 0.90, aggFactor: 1.12 }
+        helical: { vc: 105, fz_table: { 1: 0.005, 2: 0.009, 3: 0.014, 4: 0.020, 5: 0.025, 6: 0.032, 8: 0.044, 10: 0.054, 12: 0.064, 16: 0.085, 20: 0.105 }, consFactor: 0.90, aggFactor: 1.22 }
     },
     'toolox_44': {
         name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',
-        helical: { vc: 90,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.030, 8: 0.041, 10: 0.051, 12: 0.060, 16: 0.080, 20: 0.098 }, consFactor: 0.90, aggFactor: 1.10 }
+        helical: { vc: 90,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.030, 8: 0.041, 10: 0.051, 12: 0.060, 16: 0.080, 20: 0.098 }, consFactor: 0.90, aggFactor: 1.22 }
     },
     'steel_50hrc': {
         name: 'Hardened Steel (~50 HRC)',
-        helical: { vc: 70,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.013, 4: 0.018, 5: 0.022, 6: 0.028, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.075, 20: 0.092 }, consFactor: 0.90, aggFactor: 1.05 }
+        helical: { vc: 70,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.013, 4: 0.018, 5: 0.022, 6: 0.028, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.075, 20: 0.092 }, consFactor: 0.90, aggFactor: 1.15 }
     },
     'steel_60hrc': {
         name: 'Hardened Steel (~60 HRC)',
-        helical: { vc: 45,  fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.013, 5: 0.016, 6: 0.020, 8: 0.027, 10: 0.034, 12: 0.040, 16: 0.052, 20: 0.064 }, consFactor: 0.90, aggFactor: 1.05 }
+        helical: { vc: 45,  fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.013, 5: 0.016, 6: 0.020, 8: 0.027, 10: 0.034, 12: 0.040, 16: 0.052, 20: 0.064 }, consFactor: 0.90, aggFactor: 1.15 }
     }
 };
 
@@ -144,9 +152,9 @@ function updateStandardValues() {
 
 /** Returns material-recommended helical ramp angle range [deg]. */
 function getRecommendedRampRange(material) {
-    if (material === 'nonferrous') return { min: 2.0, max: 6.0 };
-    if (material === 'steel_50hrc' || material === 'steel_60hrc') return { min: 1.0, max: 2.5 };
-    return { min: 1.5, max: 3.5 };
+    if (material === 'nonferrous') return { min: 3.0, max: 7.0 };
+    if (material === 'steel_50hrc' || material === 'steel_60hrc') return { min: 1.5, max: 3.5 };
+    return { min: 2.0, max: 5.0 };
 }
 
 /** Updates read-only dynamic helper texts under Path Radius, Z-Pitch, and Ramp Angle. */
@@ -268,17 +276,31 @@ function calculate() {
     const D_eff = r_top + r_bottom;
     const Z_cs = r_top / Math.tan(angle * PI / 180);
 
-    // Effective size scaling with 0.30 floor so heavy tools cutting near the tip don't rub
-    const f_scale = Math.max(0.30, D_eff / Math.min(D_tool, 20));
+    // Effective size scaling with 0.35 floor so heavy tools cutting near the tip don't rub
+    const f_scale = Math.max(0.35, D_eff / Math.min(D_tool, 20));
 
-    // 2. Radial & axial chip thinning
-    const ae = R_h - R_p;
-    let rctf = 1.0;
-    if (ae < D_eff / 2) {
-        rctf = Math.min(D_eff / (2 * Math.sqrt(ae * (D_eff - ae))), RCTF_MAX);
-    }
-    // Axial thinning for angled cone edge relative to radial feed: ACTF = 1 / cos(half_angle)
-    const actf = 1 / Math.cos(angle * PI / 180);
+    // 2. Exact helical radial slice per turn & 2-circle Law-of-Cosines contact arc ψ
+    const angleRad = angle * PI / 180;
+    const ae_turn = Math.min(R_h - R_p, pitch * Math.tan(angleRad));
+    const R_prev = R_h - ae_turn;
+    const denom = 2 * R_c * r_top;
+    const cosPsi = denom > 0
+        ? Math.max(-1, Math.min(1, (R_prev * R_prev - R_c * R_c - r_top * r_top) / denom))
+        : -1;
+    const psiRad = Math.acos(cosPsi);
+    const psiDeg = psiRad * 180 / PI;
+
+    // Max radial chip thickness occurs at min(90°, ψ): h_rad = fz_center * sin(min(90°, ψ))
+    const sinPsiEff = psiRad >= PI / 2 ? 1.0 : Math.max(0.05, Math.sin(psiRad));
+    const rawRctf = 1 / sinPsiEff;
+    const rctf = Math.min(rawRctf, RCTF_MAX);
+    const rctfCapped = rawRctf > RCTF_MAX;
+    const actf = 1 / Math.cos(angleRad);
+
+    // Smooth wrap-angle damping when internal contact arc exceeds 90° (tight R_path / near-plunge)
+    const wrapFactor = psiDeg > 90
+        ? 1.0 - ((psiDeg - 90) / 90) * WRAP_DAMP_MAX_REDUCTION
+        : 1.0;
 
     // 3. Helical ramp compensation (path stretch + axial thrust load)
     const rampRad = rampAngle * PI / 180;
@@ -286,7 +308,8 @@ function calculate() {
     const axialLoadExtra = 1 + (Math.sin(rampRad) * 0.35);
     const rampReduction = pathLengthComp * axialLoadExtra;
 
-    const fz_eff = (fz_base * f_scale * rctf * actf) / rampReduction;
+    // Exact tool-center feed per tooth (no double-penalty circular compFactor on chip thickness)
+    const fz_center = (fz_base * f_scale * rctf * actf * wrapFactor) / rampReduction;
 
     // 4. Spindle speed from max engagement diameter (outer edge of chamfer)
     const D_engagement = r_top * 2;
@@ -299,17 +322,14 @@ function calculate() {
     const N_Result = Math.round(n);
     const actualVc_at_cut = (N_Result * PI * D_engagement) / K_1000;
 
-    // 5. Circular tool-center feed compensation
-    const Vf_contour = Math.round(N_Result * fz_eff * z);
-    const compFactor = (R_c * 2) / D_hole;
-    const Vf_center = Math.round(Vf_contour * compFactor);
-
-    const matData = toolData[document.getElementById('material').value]?.helical;
-    let Vf_center_conservative = Math.round(Vf_center * (matData?.consFactor ?? 0.90));
-    let Vf_center_aggressive = Math.round(Vf_center * (matData?.aggFactor ?? 1.15));
-
-    if (Vf_center_aggressive > Vf_contour) Vf_center_aggressive = Math.round(Vf_contour);
-    if (Vf_center_conservative > Vf_center_aggressive) Vf_center_conservative = Vf_center_aggressive;
+    // 5. Tool-center feed rates directly from fz_center
+    const Vf_center = N_Result * fz_center * z;
+    const matKey = document.getElementById('material').value;
+    const matData = toolData[matKey]?.helical;
+    const consFactor = matData?.consFactor ?? 0.90;
+    const aggFactor = matData?.aggFactor ?? 1.15;
+    const Vf_center_conservative = Math.round(Vf_center * consFactor);
+    const Vf_center_aggressive = Math.round(Vf_center * aggFactor);
 
     // Actual vertical Z-axis drop rate during 3D helical interpolation (Vf_center * sin(rampAngle))
     const Vf_z_conservative = Vf_center_conservative * Math.sin(rampRad);
@@ -318,10 +338,15 @@ function calculate() {
         ? formatDecimal(Vf_z_conservative, 1)
         : `${formatDecimal(Vf_z_conservative, 1)} – ${formatDecimal(Vf_z_aggressive, 1)}`;
 
-    // 6. Anti-rubbing guard on actual perpendicular chip thickness at the edge
-    const hm_cut = fz_eff / (rctf * actf);
-    const rubbingWarning = hm_cut < 0.008
-        ? `<p class="rubbing-warning">⚠️ Rubbing risk: Very thin chip at the cutting edge (${formatDecimal(hm_cut, 4)} mm) — risk of rubbing and work-hardening. Adjust Path Radius or increase base f<sub>z</sub>.</p>`
+    // 6. Honest Anti-Rubbing guard on true perpendicular chip thickness at the cutting edge
+    const hm_actual = fz_center * sinPsiEff * Math.cos(angleRad);
+    const hm_cons = hm_actual * consFactor;
+    const isHardened = matKey === 'steel_50hrc' || matKey === 'steel_60hrc';
+    const minHm = isHardened
+        ? Math.max(0.002, 0.0012 * D_eff)
+        : Math.max(0.004, 0.0018 * D_eff);
+    const rubbingWarning = hm_cons < minHm
+        ? `<p class="rubbing-warning">⚠️ Rubbing risk: Actual chip thickness h<sub>m</sub> (${formatDecimal(hm_cons, 4)} mm) is very low — risk of rubbing and work-hardening. Increase base f<sub>z</sub> or Z-pitch.</p>`
         : '';
 
     // 7. Render results HTML
@@ -360,17 +385,25 @@ function calculate() {
     resultHTML += '<div class="details-box">';
     resultHTML += createDetailLine('Engagement Ø (max at surface):', formatDecimal(D_engagement, 2), 'mm', 'Maximum cutting diameter on the chamfer cone at the hole outer diameter.');
     resultHTML += createDetailLine('Auto D<sub>eff</sub> (Avg Engagement):', formatDecimal(D_eff, 2), 'mm', 'Average active cutting diameter across the chamfer face.');
-    resultHTML += createDetailLine('Effective Size Factor (D<sub>eff</sub> / D):', `× ${formatDecimal(f_scale, 2)}`, '', 'Feed reduction factor when cutting close to the tool tip (floored at 0.30).');
+    resultHTML += createDetailLine('Effective Size Factor (D<sub>eff</sub> / D):', `× ${formatDecimal(f_scale, 2)}`, '', 'Feed reduction factor when cutting close to the tool tip (floored at 0.35).');
     resultHTML += createDetailLine('Base fz:', formatDecimal(fz_base, 4), 'mm/z', 'Baseline feed per tooth for nominal tool diameter.');
-    resultHTML += createDetailLine('Radial Thinning (RCTF):', `× ${formatDecimal(rctf, 2)}`, '', 'Radial chip thinning boost when cut width ae is under half of D_eff.');
+    resultHTML += createDetailLine('Helical Slice a<sub>e</sub> (per turn):', formatDecimal(ae_turn, 2), 'mm', 'Actual radial slice removed per 360° helical revolution (min(chamfer width, pitch × tan(θ))).');
+    resultHTML += createDetailLine('Internal Contact Arc ψ:', `${formatDecimal(psiDeg, 1)}°`, '', 'Exact 2-circle Law-of-Cosines engagement arc inside the chamfer hole.');
+    resultHTML += createDetailLine('Radial Thinning (RCTF):', `× ${formatDecimal(rctf, 2)}${rctfCapped ? ' (capped)' : ''}`, '', 'Radial chip thinning boost (1 / sin(min(90°, ψ)), capped at 2.5x).');
     resultHTML += createDetailLine(`Axial Thinning (${angle}°):`, `× ${formatDecimal(actf, 2)}`, '', 'Axial chip thinning compensation (1 / cos(angle)) for angled cutting edges.');
+    if (wrapFactor < 1.0) {
+        resultHTML += createDetailLine('Wrap-Angle Factor (&gt; 90°):', `× ${formatDecimal(wrapFactor, 2)}`, '', 'Smooth feed damping when internal contact arc exceeds 90° (tight path radius).');
+    }
     resultHTML += createDetailLine('Ramp Comp (path + axial):', `÷ ${formatDecimal(rampReduction, 2)}`, '', 'Feed reduction dividing out helical path lengthening and axial thrust.');
-    resultHTML += createDetailLine('Programmed fz:', formatDecimal(fz_eff, 3), 'mm/z', 'Compensated perimeter feed per tooth before circular center reduction.');
-    resultHTML += createDetailLine('Circular Comp Factor:', `× ${formatDecimal(compFactor, 3)}`, '', 'Ratio reducing outer edge feed to tool-center CAM feed (2 × R_path / Hole Ø).');
+    resultHTML += createDetailLine('Programmed fz (Tool Center):', formatDecimal(fz_center, 4), 'mm/z', 'Final tool-center feed per tooth entered into CAM / G-code.');
+    resultHTML += createDetailLine('Actual Chip h<sub>m</sub> (at edge):', formatDecimal(hm_actual, 4), 'mm', 'True perpendicular maximum chip thickness sheared by each edge (fz_center × sin(min(90°, ψ)) × cos(θ)).');
     resultHTML += createDetailLine('Actual Max Vc (at cut):', formatDecimal(actualVc_at_cut, 0), 'm/min', 'Actual cutting speed at outer engagement diameter after Max RPM cap.');
     resultHTML += '</div>';
 
     if (n_capped) resultHTML += '<p class="warning-text">* Spindle speed limited by machine max RPM</p>';
+    if (rctfCapped) resultHTML += `<p class="warning-text">* Radial chip thinning (${formatDecimal(rawRctf, 2)}×) capped at ${RCTF_MAX.toFixed(1)}× for edge safety.</p>`;
+    if (psiDeg > 90) resultHTML += `<p class="warning-text">* High internal wrap angle (ψ = ${formatDecimal(psiDeg, 1)}° &gt; 90°) — tight path radius increases heat/load; feed is damped.</p>`;
+    if (Vf_center_aggressive > VF_LIMIT_WARNING) resultHTML += '<p class="warning-text">* High feed rate — verify that machine acceleration, look-ahead, and fixture rigidity can handle this feed.</p>';
     if (rubbingWarning) resultHTML += rubbingWarning;
 
     resultsBox.innerHTML = resultHTML;

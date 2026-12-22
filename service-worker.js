@@ -19,8 +19,8 @@ const log   = (...args) => { if (DEBUG) console.log('[SW]', ...args); };
 const warn  = (...args) => { if (DEBUG) console.warn('[SW]', ...args); };
 const error = (...args) => console.error('[SW]', ...args); // Errors are always logged
 
-// Bumped cache version (v1.51.1 - Update footer/README author alias to Pholx)
-const CACHE_NAME = 'cutting-data-pro-cache-v1.51.1';
+// Bumped cache version (v1.52.0 - Upgrade Helical Chamfer to exact 2-circle Law-of-Cosines physics model)
+const CACHE_NAME = 'cutting-data-pro-cache-v1.52.0';
 
 // List of all files cached on install (App Shell).
 // All paths are relative to this file's location.
