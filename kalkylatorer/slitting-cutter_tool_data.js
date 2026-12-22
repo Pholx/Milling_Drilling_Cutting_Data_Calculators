@@ -15,6 +15,10 @@
 // - hssSawMaterials (8 canonical keys, excludes ~60 HRC)
 // - carbideSawMaterials / indexableMaterials (9 canonical keys)
 // - ldCorrection : Overhang L/D ratio penalties on Vc & fz.
+// - maxFactorByTool : Independent upper chip-load multiplier by tool type
+//     and material applied to the unedited fz table for the informational
+//     "Theoretical Max Feed (Edge Limit)" row only (never alters programmed
+//     feeds or shifts when #fzInitial is edited manually).
 // =================================================================
 
 const K_1000 = 1000;
@@ -140,6 +144,27 @@ const toolTypeRegistry = {
         aeRange: { min: 8, max: 30, default: 20, hint: 'Recommended ae for indexable cutters: 8–30% of D.' },
         defaults: { overhang: 40, diameter: 63 },
         materials: indexableMaterials
+    }
+};
+
+// =================================================================
+// 2b. THEORETICAL MAX FEED MULTIPLIERS (Blade / Insert Edge Limit)
+// =================================================================
+const maxFactorByTool = {
+    hss_saw: {
+        nonferrous: 1.30, cast_iron: 1.30, soft_steel: 1.40,
+        stainless_austenitic: 1.20, powder_steel: 1.25, hard_steel: 1.25,
+        toolox_44: 1.20, steel_50hrc: 1.15
+    },
+    carbide_saw: {
+        nonferrous: 1.65, cast_iron: 1.65, soft_steel: 1.65,
+        stainless_austenitic: 1.50, powder_steel: 1.50, hard_steel: 1.50,
+        toolox_44: 1.40, steel_50hrc: 1.30, steel_60hrc: 1.25
+    },
+    indexable: {
+        nonferrous: 1.55, cast_iron: 1.60, soft_steel: 1.60,
+        stainless_austenitic: 1.45, powder_steel: 1.45, hard_steel: 1.45,
+        toolox_44: 1.35, steel_50hrc: 1.25, steel_60hrc: 1.20
     }
 };
 
@@ -455,6 +480,28 @@ function calculate() {
         ? `<p class="rubbing-warning">⚠️ Rubbing risk: Effective chip thickness h<sub>m</sub> (${formatDecimal(hm, 4)} mm) is very low — risk of rubbing and work-hardening. Increase base f<sub>z</sub> or adjust a<sub>e</sub>.</p>`
         : '';
 
+    // 5b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //     Never shifts when the user manually edits #fzInitial; respects L/D, RCTF, and Max RPM.
+    const toolTypeKey = getCurrentToolType();
+    const matDataForMax = tt.materials[materialKey];
+    const tableFactor = tt.factorHM ? FZ_TABLE_FACTOR_HM : FZ_TABLE_FACTOR_HSS;
+    const effectiveZForMax = Math.min(z, Z_SCALING_CAP);
+    const tableFzBase = matDataForMax
+        ? getFzDefault(matDataForMax.fz, D) * tableFactor * (tt.baseZ / effectiveZForMax)
+        : fz_initial;
+    const maxFactor = maxFactorByTool[toolTypeKey]?.[materialKey] ?? 1.40;
+    let fz_effective_max = tableFzBase * fz_correction * safetyFactor * maxFactor;
+    if (aePercent > 0) {
+        fz_effective_max *= chipThinningFactor;
+    }
+    const hm_max = fz_effective_max * sinKappaEff;
+    const hmMaxStr = hm_max < 0.01 ? hm_max.toFixed(4) : hm_max.toFixed(3);
+    const Vf_max = Math.round(N_final * fz_effective_max * z);
+    const exceedsMaxLimit = Vf > Vf_max || hm > hm_max * 1.001;
+    const maxLimitWarning = exceedsMaxLimit
+        ? `<p class="warning-text">* Programmed feed exceeds the theoretical blade/edge limit (~${Vf_max.toLocaleString('en')} mm/min, h<sub>m</sub> ${hmMaxStr} mm) — high risk of blade fracture, arbor slip, or gullet chip packing.</p>`
+        : '';
+
     // 6. Render results card
     resultsEl.innerHTML = `
         <h2>Results</h2>
@@ -470,6 +517,7 @@ function calculate() {
             <p><strong>Safety Factor:<span class="tooltip" data-tooltip="Tool-specific feed safety multiplier (0.90 HSS / 0.85 HM)." tabindex="0">?</span></strong><span>× ${formatDecimal(safetyFactor, 2)}</span></p>
             <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed after L/D overhang penalty and Max RPM cap." tabindex="0">?</span></strong><span class="${capped ? 'capped' : ''}">${formatDecimal(actualVc, 0)} <sub>m/min</sub></span></p>
             <p><strong>RPM Limitation (L/D):<span class="tooltip" data-tooltip="Cutting speed percentage retained after overhang L/D reduction." tabindex="0">?</span></strong><span>${rpmLimitDisplay}</span></p>
+            <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Independent upper chip-load ceiling at current RPM before blade fracture, arbor slip, or chip packing in tooth gullets (from unedited material table, unaffected by manual fz edits; includes L/D overhang penalty). Short tool life — for rigid testing only." tabindex="0">?</span></strong><span class="${exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'}">~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hmMaxStr})</span></p>
         </div>
 
         ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
@@ -477,6 +525,7 @@ function calculate() {
         ${highAeWarning ? '<p class="warning-text">* Radial engagement above 50% exceeds cutter radius — verify arbor/flange clearance (chip thinning disabled).</p>' : ''}
         ${highVfWarning ? '<p class="warning-text">* High feed rate — verify that machine, arbor, and chip evacuation can handle this feed.</p>' : ''}
         ${highFRevWarning ? '<p class="warning-text">* High feed per revolution — verify that the saw blade and arbor keyway can handle this chip load.</p>' : ''}
+        ${maxLimitWarning}
     `;
 }
 

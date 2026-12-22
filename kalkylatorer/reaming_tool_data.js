@@ -14,6 +14,9 @@
 // - getRecommendedTeeth(D) : Default flute count z by reamer diameter.
 // - getAllowance(D, mat) : Pre-drill undersize range [mm] (40% smaller for
 //     tough/hardened materials to avoid excessive radial cutting pressure).
+// - materialDataHSS/HM[key].maxFactor : Independent upper feed multiplier
+//     used ONLY for the informational "Theoretical Max Feed (Edge Limit)"
+//     row; never alters programmed fz, fn, or Vf.
 // =================================================================
 
 const K_1000 = 1000;
@@ -33,49 +36,57 @@ const materialDataHSS = {
         name: 'Aluminum / Copper (< 400 N/mm²)',
         Fm: 1.60,
         Vc: 25,
-        vcRange: '20–30 m/min'
+        vcRange: '20–30 m/min',
+        maxFactor: 1.25
     },
     'cast_iron': {
         name: 'Cast Iron (180–250 HB / ~700 N/mm²)',
         Fm: 0.85,
         Vc: 15,
-        vcRange: '15–20 m/min'
+        vcRange: '15–20 m/min',
+        maxFactor: 1.45
     },
     'soft_steel': {
         name: 'Steel: Soft (< 1080 N/mm²)',
         Fm: 1.00,
         Vc: 15,
-        vcRange: '15–18 m/min'
+        vcRange: '15–18 m/min',
+        maxFactor: 1.25
     },
     'stainless_austenitic': {
         name: 'Stainless: Austenitic (< 850 N/mm²)',
         Fm: 0.80,
         Vc: 8,
-        vcRange: '6–8 m/min'
+        vcRange: '6–8 m/min',
+        maxFactor: 1.20
     },
     'powder_steel': {
         name: 'Powder Steel (~250 HB / ~850 N/mm²)',
         Fm: 0.80,
         Vc: 11,
-        vcRange: '9–13 m/min'
+        vcRange: '9–13 m/min',
+        maxFactor: 1.20
     },
     'hard_steel': {
         name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',
         Fm: 0.85,
         Vc: 12,
-        vcRange: '12–14 m/min'
+        vcRange: '12–14 m/min',
+        maxFactor: 1.20
     },
     'toolox_44': {
         name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',
         Fm: 0.70,
         Vc: 6,
-        vcRange: '5–7 m/min'
+        vcRange: '5–7 m/min',
+        maxFactor: 1.18
     },
     'steel_50hrc': {
         name: 'Hardened Steel (~50 HRC)',
         Fm: 0.62,
         Vc: 5,
-        vcRange: '4–6 m/min'
+        vcRange: '4–6 m/min',
+        maxFactor: 1.15
     }
 };
 
@@ -87,55 +98,64 @@ const materialDataHM = {
         name: 'Aluminum / Copper (< 400 N/mm²)',
         Fm: 1.60,
         Vc: 180,
-        vcRange: '150–200 m/min'
+        vcRange: '150–200 m/min',
+        maxFactor: 1.35
     },
     'cast_iron': {
         name: 'Cast Iron (180–250 HB / ~700 N/mm²)',
         Fm: 0.85,
         Vc: 50,
-        vcRange: '40–60 m/min'
+        vcRange: '40–60 m/min',
+        maxFactor: 1.65
     },
     'soft_steel': {
         name: 'Steel: Soft (< 1080 N/mm²)',
         Fm: 1.00,
         Vc: 45,
-        vcRange: '40–60 m/min'
+        vcRange: '40–60 m/min',
+        maxFactor: 1.35
     },
     'stainless_austenitic': {
         name: 'Stainless: Austenitic (< 850 N/mm²)',
         Fm: 0.80,
         Vc: 25,
-        vcRange: '20–40 m/min'
+        vcRange: '20–40 m/min',
+        maxFactor: 1.25
     },
     'powder_steel': {
         name: 'Powder Steel (~250 HB / ~850 N/mm²)',
         Fm: 0.80,
         Vc: 30,
-        vcRange: '25–35 m/min'
+        vcRange: '25–35 m/min',
+        maxFactor: 1.30
     },
     'hard_steel': {
         name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',
         Fm: 0.85,
         Vc: 25,
-        vcRange: '20–30 m/min'
+        vcRange: '20–30 m/min',
+        maxFactor: 1.30
     },
     'toolox_44': {
         name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',
         Fm: 0.70,
         Vc: 20,
-        vcRange: '15–25 m/min'
+        vcRange: '15–25 m/min',
+        maxFactor: 1.25
     },
     'steel_50hrc': {
         name: 'Hardened Steel (~50 HRC)',
         Fm: 0.62,
         Vc: 16,
-        vcRange: '14–18 m/min'
+        vcRange: '14–18 m/min',
+        maxFactor: 1.20
     },
     'steel_60hrc': {
         name: 'Hardened Steel (~60 HRC)',
         Fm: 0.55,
         Vc: 12,
-        vcRange: '10–15 m/min'
+        vcRange: '10–15 m/min',
+        maxFactor: 1.15
     }
 };
 

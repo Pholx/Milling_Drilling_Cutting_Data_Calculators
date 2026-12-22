@@ -15,6 +15,10 @@
 // - HSM_BOOST / CHIP_THINNING_CAP : Thermal overload feed boost (1.55x) and
 //     max overall chip thinning multiplier cap (3.5x) for allround end mills.
 // - FINISH_FZ_FACTOR : Multiplier on base fz × fluteFactor for finishing pass.
+// - toolData[mat].trochoidal.maxFactor : Independent upper chip-load ceiling
+//     multiplier applied to the unedited fz_table for the informational
+//     "Theoretical Max Feed (Edge Limit)" row only (never alters programmed
+//     feeds or shifts when #fzInitial is edited manually).
 // =================================================================
 
 const K_1000 = 1000;
@@ -31,7 +35,7 @@ const toolData = {
         z_base: 4,
         name: 'Aluminum / Copper (< 400 N/mm²)',
         trochoidal: {
-            vc: 450, ae_percent: 15,
+            vc: 450, ae_percent: 15, maxFactor: 1.45,
             fz_table: { 1: 0.006, 2: 0.012, 3: 0.018, 4: 0.024, 5: 0.030, 6: 0.038, 8: 0.050, 10: 0.061, 12: 0.070, 16: 0.093, 20: 0.116 }
         }
     },
@@ -39,7 +43,7 @@ const toolData = {
         z_base: 4,
         name: 'Cast Iron (180–250 HB / ~700 N/mm²)',
         trochoidal: {
-            vc: 140, ae_percent: 12,
+            vc: 140, ae_percent: 12, maxFactor: 1.75,
             fz_table: { 1: 0.0025, 2: 0.0045, 3: 0.0075, 4: 0.011, 5: 0.013, 6: 0.017, 8: 0.023, 10: 0.029, 12: 0.034, 16: 0.046, 20: 0.058 }
         }
     },
@@ -47,7 +51,7 @@ const toolData = {
         z_base: 4,
         name: 'Steel: Soft (< 1080 N/mm²)',
         trochoidal: {
-            vc: 160, ae_percent: 12,
+            vc: 160, ae_percent: 12, maxFactor: 1.80,
             fz_table: { 1: 0.002, 2: 0.004, 3: 0.007, 4: 0.010, 5: 0.012, 6: 0.016, 8: 0.022, 10: 0.028, 12: 0.032, 16: 0.044, 20: 0.055 }
         }
     },
@@ -55,7 +59,7 @@ const toolData = {
         z_base: 4,
         name: 'Stainless: Austenitic (< 850 N/mm²)',
         trochoidal: {
-            vc: 95, ae_percent: 10,
+            vc: 95, ae_percent: 10, maxFactor: 1.65,
             fz_table: { 1: 0.002, 2: 0.004, 3: 0.006, 4: 0.0085, 5: 0.0105, 6: 0.0135, 8: 0.0185, 10: 0.023, 12: 0.027, 16: 0.036, 20: 0.045 }
         }
     },
@@ -63,7 +67,7 @@ const toolData = {
         z_base: 4,
         name: 'Powder Steel (~250 HB / ~850 N/mm²)',
         trochoidal: {
-            vc: 120, ae_percent: 10,
+            vc: 120, ae_percent: 10, maxFactor: 1.60,
             fz_table: { 1: 0.002, 2: 0.004, 3: 0.0065, 4: 0.0095, 5: 0.0115, 6: 0.015, 8: 0.021, 10: 0.0265, 12: 0.031, 16: 0.042, 20: 0.0525 }
         }
     },
@@ -71,7 +75,7 @@ const toolData = {
         z_base: 4,
         name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',
         trochoidal: {
-            vc: 110, ae_percent: 10,
+            vc: 110, ae_percent: 10, maxFactor: 1.60,
             fz_table: { 1: 0.002, 2: 0.004, 3: 0.0065, 4: 0.009, 5: 0.011, 6: 0.0145, 8: 0.020, 10: 0.0255, 12: 0.030, 16: 0.041, 20: 0.051 }
         }
     },
@@ -79,7 +83,7 @@ const toolData = {
         z_base: 4,
         name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',
         trochoidal: {
-            vc: 100, ae_percent: 10,
+            vc: 100, ae_percent: 10, maxFactor: 1.50,
             fz_table: { 1: 0.002, 2: 0.004, 3: 0.006, 4: 0.009, 5: 0.011, 6: 0.014, 8: 0.020, 10: 0.025, 12: 0.030, 16: 0.040, 20: 0.050 }
         }
     },
@@ -87,7 +91,7 @@ const toolData = {
         z_base: 4,
         name: 'Hardened Steel (~50 HRC)',
         trochoidal: {
-            vc: 80, ae_percent: 6,
+            vc: 80, ae_percent: 6, maxFactor: 1.35,
             fz_table: { 1: 0.0015, 2: 0.003, 3: 0.005, 4: 0.007, 5: 0.008, 6: 0.010, 8: 0.013, 10: 0.016, 12: 0.020, 16: 0.027, 20: 0.033 }
         }
     },
@@ -95,7 +99,7 @@ const toolData = {
         z_base: 4,
         name: 'Hardened Steel (~60 HRC)',
         trochoidal: {
-            vc: 50, ae_percent: 4,
+            vc: 50, ae_percent: 4, maxFactor: 1.30,
             fz_table: { 1: 0.0015, 2: 0.0028, 3: 0.004, 4: 0.005, 5: 0.0065, 6: 0.0075, 8: 0.010, 10: 0.0125, 12: 0.015, 16: 0.020, 20: 0.025 }
         }
     }
@@ -229,12 +233,13 @@ const createResultLine = (label, value, className = '', tooltip = '') => {
     `;
 };
 
-const createDetailLine = (label, value, unit, tooltip = '') => {
+const createDetailLine = (label, value, unit, tooltip = '', valueClass = '') => {
     const tt = tooltip ? `<span class="tooltip" data-tooltip="${tooltip}" tabindex="0">?</span>` : '';
+    const cls = valueClass ? ` class="${valueClass}"` : '';
     return `
         <p>
             <strong>${label}${tt}</strong>
-            <span>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
+            <span${cls}>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
         </p>
     `;
 };
@@ -415,6 +420,18 @@ function calculate() {
         ? `<p class="rubbing-warning">⚠️ Rubbing risk: Effective chip thickness h<sub>m</sub> (${formatDecimal(hm_effective, 4)} mm) is very low — risk of rubbing and work-hardening. Increase base f<sub>z</sub> or a<sub>e</sub>.</p>`
         : '';
 
+    // 6b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //     Never shifts when the user manually edits #fzInitial; never alters programmed feeds.
+    const matTroch = toolData[material]?.trochoidal;
+    const tableFz = matTroch?.fz_table?.[D] ?? fz_initial;
+    const maxFactor = matTroch?.maxFactor ?? 1.60;
+    const fz_korr_max = tableFz * combinedToolFactor * maxFactor * chipThinningFactor;
+    const hm_max = aePercent >= 50
+        ? fz_korr_max
+        : fz_korr_max * ((2 * Math.sqrt(ae * (D - ae))) / D);
+    const Vf_max = Math.round(n * fz_korr_max * z);
+    const exceedsMaxLimit = Vf_normal > Vf_max || hm_effective > hm_max * 1.001;
+
     // 7. Render results HTML
     let resultHTML = '<h2>Results</h2>';
 
@@ -455,6 +472,13 @@ function calculate() {
     resultHTML += createDetailLine('Toolpath Radius (Min Safe):', '≥ ' + formatDecimal(R_min_safe, 2), 'mm', 'Minimum trochoidal corner/arc radius (>= D/2) to prevent full-width overload.');
     resultHTML += createDetailLine('Ramp Feed Factor:', formatDecimal(rampFactor, 2), '×', 'Divisor reducing straight roughing feed during helical entry.');
     resultHTML += createDetailLine('Cutting Speed Vc:', formatDecimal(actualVc, 0), 'm/min', 'Actual surface speed after tool bonus and Max RPM cap.');
+    resultHTML += createDetailLine(
+        'Theoretical Max Feed (Edge Limit):',
+        `~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hm_max.toFixed(3)})`,
+        '',
+        'Independent upper chip-load ceiling at current RPM before edge chipping, deflection, or flute packing (from unedited material table, unaffected by manual fz edits). Short tool life — for rigid testing only.',
+        exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'
+    );
     resultHTML += '</div>';
 
     if (n_capped) {
@@ -462,6 +486,9 @@ function calculate() {
     }
     if (rubbingWarning) {
         resultHTML += rubbingWarning;
+    }
+    if (exceedsMaxLimit) {
+        resultHTML += `<p class="warning-text">* Programmed feed exceeds the theoretical edge limit (~${Vf_max.toLocaleString('en')} mm/min, h<sub>m</sub> ${hm_max.toFixed(3)} mm) — high risk of edge chipping, deflection, or flute packing.</p>`;
     }
 
     resultsBox.innerHTML = resultHTML;

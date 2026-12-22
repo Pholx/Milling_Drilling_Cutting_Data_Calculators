@@ -20,6 +20,9 @@
 //     * fz_table : Nominal base feed per tooth [mm/z] by tool diameter D.
 //     * consFactor / aggFactor : Center-feed multipliers for Conservative
 //       and Aggressive presets.
+//     * maxFactor : Independent upper chip-load ceiling multiplier applied
+//       to unedited table fz for Theoretical Max Feed (Edge Limit) display
+//       only (never affects programmed outputs or shifts with manual fz).
 // =================================================================
 
 const K_1000 = 1000;
@@ -32,39 +35,39 @@ const VF_LIMIT_WARNING = 8000;
 const toolData = {
     'nonferrous': {
         name: 'Aluminum / Copper (< 400 N/mm²)',
-        helical: { vc: 350, fz_table: { 1: 0.012, 2: 0.024, 3: 0.036, 4: 0.048, 5: 0.060, 6: 0.076, 8: 0.100, 10: 0.122, 12: 0.140, 16: 0.186, 20: 0.232 }, consFactor: 0.85, aggFactor: 1.30 }
+        helical: { vc: 350, fz_table: { 1: 0.012, 2: 0.024, 3: 0.036, 4: 0.048, 5: 0.060, 6: 0.076, 8: 0.100, 10: 0.122, 12: 0.140, 16: 0.186, 20: 0.232 }, consFactor: 0.85, aggFactor: 1.30, maxFactor: 1.60 }
     },
     'cast_iron': {
         name: 'Cast Iron (180–250 HB / ~700 N/mm²)',
-        helical: { vc: 120, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.036, 8: 0.050, 10: 0.062, 12: 0.072, 16: 0.095, 20: 0.118 }, consFactor: 0.90, aggFactor: 1.25 }
+        helical: { vc: 120, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.036, 8: 0.050, 10: 0.062, 12: 0.072, 16: 0.095, 20: 0.118 }, consFactor: 0.90, aggFactor: 1.25, maxFactor: 1.85 }
     },
     'soft_steel': {
         name: 'Steel: Soft (< 1080 N/mm²)',
-        helical: { vc: 140, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.035, 8: 0.048, 10: 0.059, 12: 0.070, 16: 0.092, 20: 0.114 }, consFactor: 0.90, aggFactor: 1.25 }
+        helical: { vc: 140, fz_table: { 1: 0.005, 2: 0.010, 3: 0.016, 4: 0.022, 5: 0.028, 6: 0.035, 8: 0.048, 10: 0.059, 12: 0.070, 16: 0.092, 20: 0.114 }, consFactor: 0.90, aggFactor: 1.25, maxFactor: 1.85 }
     },
     'stainless_austenitic': {
         name: 'Stainless: Austenitic (< 850 N/mm²)',
-        helical: { vc: 80,  fz_table: { 1: 0.004, 2: 0.009, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.031, 8: 0.042, 10: 0.052, 12: 0.062, 16: 0.082, 20: 0.101 }, consFactor: 0.90, aggFactor: 1.25 }
+        helical: { vc: 80,  fz_table: { 1: 0.004, 2: 0.009, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.031, 8: 0.042, 10: 0.052, 12: 0.062, 16: 0.082, 20: 0.101 }, consFactor: 0.90, aggFactor: 1.25, maxFactor: 1.80 }
     },
     'powder_steel': {
         name: 'Powder Steel (~250 HB / ~850 N/mm²)',
-        helical: { vc: 100, fz_table: { 1: 0.005, 2: 0.009, 3: 0.015, 4: 0.021, 5: 0.026, 6: 0.033, 8: 0.045, 10: 0.056, 12: 0.066, 16: 0.087, 20: 0.108 }, consFactor: 0.90, aggFactor: 1.22 }
+        helical: { vc: 100, fz_table: { 1: 0.005, 2: 0.009, 3: 0.015, 4: 0.021, 5: 0.026, 6: 0.033, 8: 0.045, 10: 0.056, 12: 0.066, 16: 0.087, 20: 0.108 }, consFactor: 0.90, aggFactor: 1.22, maxFactor: 1.80 }
     },
     'hard_steel': {
         name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',
-        helical: { vc: 105, fz_table: { 1: 0.005, 2: 0.009, 3: 0.014, 4: 0.020, 5: 0.025, 6: 0.032, 8: 0.044, 10: 0.054, 12: 0.064, 16: 0.085, 20: 0.105 }, consFactor: 0.90, aggFactor: 1.22 }
+        helical: { vc: 105, fz_table: { 1: 0.005, 2: 0.009, 3: 0.014, 4: 0.020, 5: 0.025, 6: 0.032, 8: 0.044, 10: 0.054, 12: 0.064, 16: 0.085, 20: 0.105 }, consFactor: 0.90, aggFactor: 1.22, maxFactor: 1.80 }
     },
     'toolox_44': {
         name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',
-        helical: { vc: 90,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.030, 8: 0.041, 10: 0.051, 12: 0.060, 16: 0.080, 20: 0.098 }, consFactor: 0.90, aggFactor: 1.22 }
+        helical: { vc: 90,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.014, 4: 0.019, 5: 0.024, 6: 0.030, 8: 0.041, 10: 0.051, 12: 0.060, 16: 0.080, 20: 0.098 }, consFactor: 0.90, aggFactor: 1.22, maxFactor: 1.60 }
     },
     'steel_50hrc': {
         name: 'Hardened Steel (~50 HRC)',
-        helical: { vc: 70,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.013, 4: 0.018, 5: 0.022, 6: 0.028, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.075, 20: 0.092 }, consFactor: 0.90, aggFactor: 1.15 }
+        helical: { vc: 70,  fz_table: { 1: 0.004, 2: 0.008, 3: 0.013, 4: 0.018, 5: 0.022, 6: 0.028, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.075, 20: 0.092 }, consFactor: 0.90, aggFactor: 1.15, maxFactor: 1.35 }
     },
     'steel_60hrc': {
         name: 'Hardened Steel (~60 HRC)',
-        helical: { vc: 45,  fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.013, 5: 0.016, 6: 0.020, 8: 0.027, 10: 0.034, 12: 0.040, 16: 0.052, 20: 0.064 }, consFactor: 0.90, aggFactor: 1.15 }
+        helical: { vc: 45,  fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.013, 5: 0.016, 6: 0.020, 8: 0.027, 10: 0.034, 12: 0.040, 16: 0.052, 20: 0.064 }, consFactor: 0.90, aggFactor: 1.15, maxFactor: 1.30 }
     }
 };
 
@@ -92,10 +95,11 @@ const createResultLine = (label, value, className = '', tooltip = '') => {
     `;
 };
 
-const createDetailLine = (label, value, unit, tooltip = '') => {
+const createDetailLine = (label, value, unit, tooltip = '', valueClass = '') => {
     const tt = tooltip ? `<span class="tooltip" data-tooltip="${tooltip}" tabindex="0">?</span>` : '';
+    const cls = valueClass ? ` class="${valueClass}"` : '';
     return `
-        <p><strong>${label}${tt}</strong> <span>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span></p>
+        <p><strong>${label}${tt}</strong> <span${cls}>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span></p>
     `;
 };
 
@@ -349,6 +353,15 @@ function calculate() {
         ? `<p class="rubbing-warning">⚠️ Rubbing risk: Actual chip thickness h<sub>m</sub> (${formatDecimal(hm_cons, 4)} mm) is very low — risk of rubbing and work-hardening. Increase base f<sub>z</sub> or Z-pitch.</p>`
         : '';
 
+    // 6b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //     Never scales up when the user manually raises #fzInitial.
+    const tableFz = matData ? getFzDefault(matData.fz_table, D_tool) : fz_base;
+    const maxFactor = matData?.maxFactor ?? 1.80;
+    const fz_center_max = (tableFz * f_scale * maxFactor * rctf * actf * wrapFactor) / rampReduction;
+    const Vf_max = Math.round(N_Result * fz_center_max * z);
+    const hm_max = fz_center_max * sinPsiEff * Math.cos(angleRad);
+    const exceedsMaxLimit = Vf_center_conservative > Vf_max || hm_actual > hm_max * 1.001;
+
     // 7. Render results HTML
     let resultHTML = '<h2>Results</h2>';
     resultHTML += createResultLine(
@@ -398,12 +411,20 @@ function calculate() {
     resultHTML += createDetailLine('Programmed fz (Tool Center):', formatDecimal(fz_center, 4), 'mm/z', 'Final tool-center feed per tooth entered into CAM / G-code.');
     resultHTML += createDetailLine('Actual Chip h<sub>m</sub> (at edge):', formatDecimal(hm_actual, 4), 'mm', 'True perpendicular maximum chip thickness sheared by each edge (fz_center × sin(min(90°, ψ)) × cos(θ)).');
     resultHTML += createDetailLine('Actual Max Vc (at cut):', formatDecimal(actualVc_at_cut, 0), 'm/min', 'Actual cutting speed at outer engagement diameter after Max RPM cap.');
+    resultHTML += createDetailLine(
+        'Theoretical Max Feed (Edge Limit):',
+        `~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${formatDecimal(hm_max, 3)})`,
+        '',
+        'Independent upper chip-load ceiling at current RPM before edge chipping or flute packing (from material table, unaffected by manual fz edits). Short tool life — for rigid testing only.',
+        exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'
+    );
     resultHTML += '</div>';
 
     if (n_capped) resultHTML += '<p class="warning-text">* Spindle speed limited by machine max RPM</p>';
     if (rctfCapped) resultHTML += `<p class="warning-text">* Radial chip thinning (${formatDecimal(rawRctf, 2)}×) capped at ${RCTF_MAX.toFixed(1)}× for edge safety.</p>`;
     if (psiDeg > 90) resultHTML += `<p class="warning-text">* High internal wrap angle (ψ = ${formatDecimal(psiDeg, 1)}° &gt; 90°) — tight path radius increases heat/load; feed is damped.</p>`;
     if (Vf_center_aggressive > VF_LIMIT_WARNING) resultHTML += '<p class="warning-text">* High feed rate — verify that machine acceleration, look-ahead, and fixture rigidity can handle this feed.</p>';
+    if (exceedsMaxLimit) resultHTML += `<p class="warning-text">* Programmed feed exceeds the theoretical edge limit (~${Vf_max.toLocaleString('en')} mm/min) — high risk of edge chipping or flute packing.</p>`;
     if (rubbingWarning) resultHTML += rubbingWarning;
 
     resultsBox.innerHTML = resultHTML;

@@ -416,6 +416,13 @@
             ? `<p class="rubbing-warning">⚠️ Rubbing risk: Very low feed per edge (${formatDecimal(fzPerEdge, 3)} mm/edge) — risk of rubbing and work-hardening. Consider shorter L/D, through-coolant, or solid carbide.</p>`
             : '';
 
+        // 7b. Independent theoretical max feed ceiling at current RPM (never alters programmed Fn or Vf)
+        const baseMaxFactor = mat.maxFactor || 1.35;
+        const ldHeadroom = maxHeadroomByLength[lengthType] || 1.0;
+        const effMaxFactor = 1 + (baseMaxFactor - 1) * ldHeadroom;
+        const Fn_max = Fn * effMaxFactor;
+        const Vf_max = Math.round(Fn_max * (capped ? n_final : n_calc));
+
         // 8. Render results card
         resultsDiv.classList.add('ready');
         resultsDiv.innerHTML = `
@@ -439,6 +446,7 @@
                 ${coolantFdRow}
                 <p><strong>Tool Adj. Factor:<span class="tooltip" data-tooltip="Diameter-based curve adjustment factor applied to HM drills." tabindex="0">?</span></strong><span>${adjFactorDisplay}</span></p>
                 <p><strong>Material Adj. Factor (Fm):<span class="tooltip" data-tooltip="Material multiplier scaling feed for machinability." tabindex="0">?</span></strong><span>${materialFactorDisplay}</span></p>
+                <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Theoretical upper feed ceiling at current RPM before chisel/corner fracture, flute packing, or spindle torque limit (scaled down for deeper L/D and external cooling). Short drill life — rigid setup required." tabindex="0">?</span></strong><span class="max-limit-value">~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (f<sub>n</sub> ${Fn_max.toFixed(3)})</span></p>
             </div>
         `;
     }

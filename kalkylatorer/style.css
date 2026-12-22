@@ -732,3 +732,13 @@ html.dark .zone-card-title {
     padding: 6px 0;
     font-size: 1rem;
 }
+
+/* =================================================================
+   13. THEORETICAL MAX FEED (EDGE LIMIT) IN DETAILS BOX
+   ================================================================= */
+.details-box .max-limit-value {
+    color: var(--warning);
+}
+.details-box .max-limit-exceeded {
+    color: var(--danger);
+}

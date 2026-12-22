@@ -32,6 +32,10 @@
 // - CONTOUR_CALC_ANGLE_DEG (30) : Representative angle for 15°–45° zone.
 // - toolData[mat] : Vc [m/min], z_base, fz_table [1-25 mm], plus
 //     shallowVcBonusMax, apScale, and aeScale for material adaptation.
+// - toolData[mat].maxFactor : Independent upper chip-load ceiling multiplier
+//     applied to the unedited fz_table for the informational "Theoretical Max
+//     Feed (0° / 30° / 90°)" row only (never alters programmed feeds or shifts
+//     when #fzInitial is edited manually).
 // =================================================================
 
 const K_1000 = 1000;
@@ -59,6 +63,7 @@ const toolData = {
         shallowVcBonusMax: 0.25,
         apScale: 1.25,
         aeScale: 1.15,
+        maxFactor: 1.55,
         fz_table: { 1: 0.008, 2: 0.015, 3: 0.022, 4: 0.030, 6: 0.044, 8: 0.058, 10: 0.072, 12: 0.085, 16: 0.110, 20: 0.135, 25: 0.160 }
     },
     'cast_iron': {
@@ -68,6 +73,7 @@ const toolData = {
         shallowVcBonusMax: 0.20,
         apScale: 1.00,
         aeScale: 1.00,
+        maxFactor: 1.60,
         fz_table: { 1: 0.005, 2: 0.010, 3: 0.015, 4: 0.020, 6: 0.030, 8: 0.040, 10: 0.050, 12: 0.060, 16: 0.078, 20: 0.095, 25: 0.115 }
     },
     'soft_steel': {
@@ -77,6 +83,7 @@ const toolData = {
         shallowVcBonusMax: 0.20,
         apScale: 1.00,
         aeScale: 1.00,
+        maxFactor: 1.60,
         fz_table: { 1: 0.005, 2: 0.010, 3: 0.015, 4: 0.020, 6: 0.030, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.072, 20: 0.088, 25: 0.105 }
     },
     'stainless_austenitic': {
@@ -86,6 +93,7 @@ const toolData = {
         shallowVcBonusMax: 0.12,
         apScale: 0.85,
         aeScale: 0.80,
+        maxFactor: 1.50,
         fz_table: { 1: 0.004, 2: 0.008, 3: 0.012, 4: 0.016, 6: 0.024, 8: 0.032, 10: 0.040, 12: 0.048, 16: 0.062, 20: 0.076, 25: 0.090 }
     },
     'powder_steel': {
@@ -95,6 +103,7 @@ const toolData = {
         shallowVcBonusMax: 0.15,
         apScale: 0.90,
         aeScale: 0.90,
+        maxFactor: 1.50,
         fz_table: { 1: 0.0045, 2: 0.009, 3: 0.013, 4: 0.018, 6: 0.027, 8: 0.035, 10: 0.044, 12: 0.052, 16: 0.067, 20: 0.082, 25: 0.098 }
     },
     'hard_steel': {
@@ -104,6 +113,7 @@ const toolData = {
         shallowVcBonusMax: 0.15,
         apScale: 0.85,
         aeScale: 0.85,
+        maxFactor: 1.45,
         fz_table: { 1: 0.0045, 2: 0.009, 3: 0.013, 4: 0.017, 6: 0.026, 8: 0.034, 10: 0.042, 12: 0.050, 16: 0.064, 20: 0.078, 25: 0.094 }
     },
     'toolox_44': {
@@ -113,6 +123,7 @@ const toolData = {
         shallowVcBonusMax: 0.12,
         apScale: 0.75,
         aeScale: 0.75,
+        maxFactor: 1.40,
         fz_table: { 1: 0.004, 2: 0.008, 3: 0.012, 4: 0.016, 6: 0.024, 8: 0.031, 10: 0.038, 12: 0.046, 16: 0.059, 20: 0.072, 25: 0.086 }
     },
     'steel_50hrc': {
@@ -122,6 +133,7 @@ const toolData = {
         shallowVcBonusMax: 0.10,
         apScale: 0.55,
         aeScale: 0.60,
+        maxFactor: 1.35,
         fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.012, 6: 0.018, 8: 0.024, 10: 0.030, 12: 0.036, 16: 0.046, 20: 0.056, 25: 0.068 }
     },
     'steel_60hrc': {
@@ -131,6 +143,7 @@ const toolData = {
         shallowVcBonusMax: 0.08,
         apScale: 0.40,
         aeScale: 0.50,
+        maxFactor: 1.30,
         fz_table: { 1: 0.0025, 2: 0.005, 3: 0.007, 4: 0.009, 6: 0.014, 8: 0.018, 10: 0.023, 12: 0.028, 16: 0.036, 20: 0.044, 25: 0.052 }
     }
 };
@@ -160,12 +173,13 @@ const createResultLine = (label, value, className = '', tooltip = '') => {
     `;
 };
 
-const createDetailLine = (label, value, unit, tooltip = '') => {
+const createDetailLine = (label, value, unit, tooltip = '', valueClass = '') => {
     const tt = tooltip ? `<span class="tooltip" data-tooltip="${tooltip}" tabindex="0">?</span>` : '';
+    const cls = valueClass ? ` class="${valueClass}"` : '';
     return `
         <p>
             <strong>${label}${tt}</strong>
-            <span>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
+            <span${cls}>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
         </p>
     `;
 };
@@ -357,6 +371,15 @@ function computeBallZone(label, shortLabel, slopeDeg, params) {
         : Math.max(0.003, 0.0018 * D_eff);
     const isRubbing = hm_actual < minHm;
 
+    // 6b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //     Preserves D_eff scaling and 0.55x flat-tip dead-center protection; never shifts with manual #fzInitial edits.
+    const tableFz = nominalTableFz > 0 ? nominalTableFz : fz_base;
+    const maxFactor = matData?.maxFactor ?? 1.50;
+    const fz_prog_max = tableFz * ballDeffScale * centerCutFactor * highAeFactor * ctf * maxFactor;
+    const hm_max = fz_prog_max * sinKappaAxial * sinKappaRadial;
+    const Vf_max = Math.round(N_Result * fz_prog_max * z);
+    const exceedsMaxLimit = Vf_prog > Vf_max || hm_actual > hm_max * 1.001;
+
     return {
         label,
         shortLabel,
@@ -378,7 +401,11 @@ function computeBallZone(label, shortLabel, slopeDeg, params) {
         Vf_prog,
         Vf_finish,
         minHm,
-        isRubbing
+        isRubbing,
+        fz_prog_max,
+        hm_max,
+        Vf_max,
+        exceedsMaxLimit
     };
 }
 
@@ -486,6 +513,14 @@ function calculate() {
     resultHTML += createDetailLine('Actual V<sub>c</sub> (0° / 30° / 90°):', `${formatDecimal(flatZone.actualVc, 0)} / ${formatDecimal(contourZone.actualVc, 0)} / ${formatDecimal(wallZone.actualVc, 0)}`, 'm/min', 'Actual cutting speed at D_eff after shallow bonus, high-ae damping, and Max RPM cap.');
     resultHTML += createDetailLine('Stepover a<sub>e</sub>:', `${formatDecimal(ae_mm, 2)} mm`, `(${formatDecimal(aePercent, 1)}%)`, 'Radial stepover between adjacent 3D passes.');
     resultHTML += createDetailLine('Cusp Height (stepover):', `${formatDecimal(h_cusp, 4)} <sub>mm</sub>`, '', 'Theoretical scallop height left on the part between adjacent ball-nose passes.');
+    const anyExceedsMax = zones.some(zn => zn.exceedsMaxLimit);
+    resultHTML += createDetailLine(
+        'Theoretical Max Feed (0° / 30° / 90°):',
+        `~${flatZone.Vf_max.toLocaleString('en')} / ${contourZone.Vf_max.toLocaleString('en')} / ${wallZone.Vf_max.toLocaleString('en')}`,
+        'mm/min',
+        'Independent upper chip-load ceiling per slope zone at current RPM before ball-edge chipping or deflection (from unedited material table, unaffected by manual fz edits; preserves 0.55x Flat 0° tip protection). Short tool life — for rigid testing only.',
+        anyExceedsMax ? 'max-limit-exceeded' : 'max-limit-value'
+    );
     resultHTML += '</div>';
 
     // Deduplicated warnings across all 3 zones
@@ -515,6 +550,11 @@ function calculate() {
         const names = rubbingZones.map(zn => zn.shortLabel).join(', ');
         const minFound = Math.min(...rubbingZones.map(zn => zn.hm_actual));
         resultHTML += `<p class="rubbing-warning">⚠️ Rubbing risk (${names}): Actual chip thickness h<sub>m</sub> down to ${formatDecimal(minFound, 4)} mm is very low — risk of rubbing and work-hardening. Increase base f<sub>z</sub>, a<sub>p</sub>, or a<sub>e</sub>.</p>`;
+    }
+    const exceededZones = zones.filter(zn => zn.exceedsMaxLimit);
+    if (exceededZones.length > 0) {
+        const names = exceededZones.map(zn => zn.shortLabel).join(', ');
+        resultHTML += `<p class="warning-text">* Programmed feed exceeds the theoretical edge limit (${names}) — high risk of ball-edge chipping or deflection.</p>`;
     }
 
     resultsBox.innerHTML = resultHTML;

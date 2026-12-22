@@ -469,6 +469,18 @@
             ? `<p class="warning-text">* Extreme feed (${formatDecimal(fz, 2)} mm/z, ${vf.toLocaleString('en')} mm/min) due to very high chip thinning — verify insert geometry, ap, and machine feed limit.</p>`
             : '';
 
+        // Independent theoretical edge-limit ceiling from unedited material table
+        // (unaffected by manual edits to #hm; never alters programmed fz or Vf)
+        const matKey = document.getElementById('material_group').value;
+        const hmLimit = (materialData[matKey] && materialData[matKey].hmLimit) || 0.26;
+        const fz_max = hmLimit / K;
+        const vf_max = Math.round(fz_max * Z * n);
+        const exceedsMaxLimit = hm > hmLimit * 1.001;
+
+        const maxLimitWarning = exceedsMaxLimit
+            ? `<p class="warning-text">* Desired chip thickness h<sub>m</sub> (${formatDecimal(hm, 2)} mm) exceeds the theoretical insert edge limit (${hmLimit.toFixed(2)} mm / ~${vf_max.toLocaleString('en')} mm/min) — high risk of insert fracture.</p>`
+            : '';
+
         // 6. Render output card
         results.classList.add('ready');
         results.innerHTML = `
@@ -480,6 +492,7 @@
             ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
             ${rubbingWarning}
             ${highFeedWarning}
+            ${maxLimitWarning}
 
             <div class="details-box">
                 ${geometryDetail}
@@ -488,6 +501,7 @@
                 <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed. Lower than requested if N is capped by Max RPM." tabindex="0">?</span></strong><span>${formatDecimal(actualVc, 0)} <sub>m/min</sub></span></p>
                 <p><strong>Feed per Tooth f<sub>z</sub>:<span class="tooltip" data-tooltip="Feed per tooth after chip thinning compensation (hm / K)." tabindex="0">?</span></strong><span>${formatDecimal(fz, 3)} <sub>mm/z</sub></span></p>
                 <p><strong>Chip Thinning Factor K:<span class="tooltip" data-tooltip="Combined chip thinning factor from lead angle κ and radial engagement ae (hm = fz × K)." tabindex="0">?</span></strong><span>${formatDecimal(K, 4)}</span></p>
+                <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Independent upper chip-load ceiling at current RPM before insert edge fracture (from material hmLimit, unaffected by manual hm edits). Short insert life — for rigid testing only." tabindex="0">?</span></strong><span class="${exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'}">~${vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hmLimit.toFixed(2)})</span></p>
             </div>
         `;
     }

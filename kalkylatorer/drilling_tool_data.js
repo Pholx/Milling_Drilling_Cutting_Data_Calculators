@@ -17,6 +17,10 @@
 // - coolantFactors : Additional Vc & Fd multipliers for through-coolant vs
 //     external flood cooling on HM drills (capped at -36% combined Fd).
 // - peckFactors / peckLengthFactors : Peck depth range as multiples of D.
+// - materialDataHM/HSS[key].maxFactor & maxHeadroomByLength : Independent
+//     upper feed multiplier at 5xD (with excess margin above 1.0 damped at
+//     deeper L/D) used ONLY for the informational "Theoretical Max Feed
+//     (Edge Limit)" row; never alters programmed Fn or Vf.
 // =================================================================
 
 // 1. Base feed table Fd - Solid Carbide (HM) [mm/rev]
@@ -52,27 +56,27 @@ const curveAdjustmentPoints = [
 
 // 3. Material data for Solid Carbide (HM) - Canonical 9-material order (Soft -> Hard)
 const materialDataHM = {
-    'nonferrous':           { name: 'Aluminum / Copper (< 400 N/mm²)',         Fm: 1.40, Vc_safe: 200 },
-    'cast_iron':            { name: 'Cast Iron (180–250 HB / ~700 N/mm²)',    Fm: 0.85, Vc_safe: 70 },
-    'soft_steel':           { name: 'Steel: Soft (< 1080 N/mm²)',              Fm: 1.00, Vc_safe: 80 },
-    'stainless_austenitic': { name: 'Stainless: Austenitic (< 850 N/mm²)',     Fm: 0.85, Vc_safe: 40 },
-    'powder_steel':         { name: 'Powder Steel (~250 HB / ~850 N/mm²)',     Fm: 0.85, Vc_safe: 50 },
-    'hard_steel':           { name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',    Fm: 0.90, Vc_safe: 55 },
-    'toolox_44':            { name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',       Fm: 0.77, Vc_safe: 20 },
-    'steel_50hrc':          { name: 'Hardened Steel (~50 HRC)',                Fm: 0.70, Vc_safe: 15 },
-    'steel_60hrc':          { name: 'Hardened Steel (~60 HRC)',                Fm: 0.60, Vc_safe: 10 }
+    'nonferrous':           { name: 'Aluminum / Copper (< 400 N/mm²)',         Fm: 1.40, Vc_safe: 200, maxFactor: 1.50 },
+    'cast_iron':            { name: 'Cast Iron (180–250 HB / ~700 N/mm²)',    Fm: 0.85, Vc_safe: 70,  maxFactor: 1.65 },
+    'soft_steel':           { name: 'Steel: Soft (< 1080 N/mm²)',              Fm: 1.00, Vc_safe: 80,  maxFactor: 1.65 },
+    'stainless_austenitic': { name: 'Stainless: Austenitic (< 850 N/mm²)',     Fm: 0.85, Vc_safe: 40,  maxFactor: 1.45 },
+    'powder_steel':         { name: 'Powder Steel (~250 HB / ~850 N/mm²)',     Fm: 0.85, Vc_safe: 50,  maxFactor: 1.50 },
+    'hard_steel':           { name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',    Fm: 0.90, Vc_safe: 55,  maxFactor: 1.45 },
+    'toolox_44':            { name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',       Fm: 0.77, Vc_safe: 20,  maxFactor: 1.25 },
+    'steel_50hrc':          { name: 'Hardened Steel (~50 HRC)',                Fm: 0.70, Vc_safe: 15,  maxFactor: 1.20 },
+    'steel_60hrc':          { name: 'Hardened Steel (~60 HRC)',                Fm: 0.60, Vc_safe: 10,  maxFactor: 1.15 }
 };
 
 // 4. Material data for High-Speed Steel (HSS) - Canonical 8 materials (excludes ~60 HRC)
 const materialDataHSS = {
-    'nonferrous':           { name: 'Aluminum / Copper (< 400 N/mm²)',         Fm: 1.30, Vc_safe: 60 },
-    'cast_iron':            { name: 'Cast Iron (180–250 HB / ~700 N/mm²)',    Fm: 0.80, Vc_safe: 25 },
-    'soft_steel':           { name: 'Steel: Soft (< 1080 N/mm²)',              Fm: 1.00, Vc_safe: 20 },
-    'stainless_austenitic': { name: 'Stainless: Austenitic (< 850 N/mm²)',     Fm: 0.80, Vc_safe: 10 },
-    'powder_steel':         { name: 'Powder Steel (~250 HB / ~850 N/mm²)',     Fm: 0.80, Vc_safe: 14 },
-    'hard_steel':           { name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',    Fm: 0.90, Vc_safe: 15 },
-    'toolox_44':            { name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',       Fm: 0.70, Vc_safe: 10 },
-    'steel_50hrc':          { name: 'Hardened Steel (~50 HRC)',                Fm: 0.65, Vc_safe: 7 }
+    'nonferrous':           { name: 'Aluminum / Copper (< 400 N/mm²)',         Fm: 1.30, Vc_safe: 60,  maxFactor: 1.30 },
+    'cast_iron':            { name: 'Cast Iron (180–250 HB / ~700 N/mm²)',    Fm: 0.80, Vc_safe: 25,  maxFactor: 1.35 },
+    'soft_steel':           { name: 'Steel: Soft (< 1080 N/mm²)',              Fm: 1.00, Vc_safe: 20,  maxFactor: 1.35 },
+    'stainless_austenitic': { name: 'Stainless: Austenitic (< 850 N/mm²)',     Fm: 0.80, Vc_safe: 10,  maxFactor: 1.25 },
+    'powder_steel':         { name: 'Powder Steel (~250 HB / ~850 N/mm²)',     Fm: 0.80, Vc_safe: 14,  maxFactor: 1.25 },
+    'hard_steel':           { name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)',    Fm: 0.90, Vc_safe: 15,  maxFactor: 1.25 },
+    'toolox_44':            { name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)',       Fm: 0.70, Vc_safe: 10,  maxFactor: 1.18 },
+    'steel_50hrc':          { name: 'Hardened Steel (~50 HRC)',                Fm: 0.65, Vc_safe: 7,   maxFactor: 1.15 }
 };
 
 // 5. Base feed table Fd - HSS (balanced across 5xD-15xD to prevent rubbing at deep L/D)
@@ -134,4 +138,12 @@ const peckLengthFactors = {
     '8xD':  0.8,
     '12xD': 0.6,
     '15xD': 0.5
+};
+
+// 9. L/D headroom damping for theoretical max feed (scales excess margin above 1.0)
+const maxHeadroomByLength = {
+    '5xD':  1.00,
+    '8xD':  0.85,
+    '12xD': 0.70,
+    '15xD': 0.60
 };

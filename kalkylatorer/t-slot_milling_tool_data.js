@@ -14,6 +14,10 @@
 // - hssSolidMaterials (8 canonical keys, excludes ~60 HRC)
 // - hmSolidMaterials / hmIndexableMaterials (9 canonical keys)
 // - ldCorrection / ldCorrectionFullSlot : L/D overhang Vc & fz penalties.
+// - maxFactorByTool : Independent upper chip-load multiplier by tool type
+//     and material applied to the unedited fz_table for the informational
+//     "Theoretical Max Feed (Edge Limit)" row only (never alters programmed
+//     feeds or shifts when #fzInitial is edited manually).
 // =================================================================
 
 const K_1000 = 1000;
@@ -230,6 +234,27 @@ const toolTypeRegistry = {
         factorHM: true,
         defaults: { overhang: 40 },
         materials: hmIndexableMaterials
+    }
+};
+
+// =================================================================
+// 4b. THEORETICAL MAX FEED MULTIPLIERS (Neck & Chip-Packing Limit)
+// =================================================================
+const maxFactorByTool = {
+    hss_solid: {
+        nonferrous: 1.30, cast_iron: 1.40, soft_steel: 1.40,
+        stainless_austenitic: 1.25, powder_steel: 1.30, hard_steel: 1.30,
+        toolox_44: 1.25, steel_50hrc: 1.20
+    },
+    hm_solid: {
+        nonferrous: 1.45, cast_iron: 1.55, soft_steel: 1.55,
+        stainless_austenitic: 1.40, powder_steel: 1.45, hard_steel: 1.45,
+        toolox_44: 1.35, steel_50hrc: 1.25, steel_60hrc: 1.20
+    },
+    hm_indexable: {
+        nonferrous: 1.45, cast_iron: 1.60, soft_steel: 1.60,
+        stainless_austenitic: 1.40, powder_steel: 1.45, hard_steel: 1.45,
+        toolox_44: 1.35, steel_50hrc: 1.25, steel_60hrc: 1.20
     }
 };
 
@@ -618,6 +643,35 @@ function calculate() {
         ? '<p class="warning-text">* Full slotting requires strong chip evacuation — use compressed air blast or direct high-flow coolant into the slot.</p>'
         : '';
 
+    // 5b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //     Never shifts when the user manually edits #fzInitial; respects L/D, mode, and Max RPM.
+    const toolTypeKey = getCurrentToolType();
+    const modeDataForMax = tt.materials[materialKey]?.[mode];
+    const tableFactor = tt.factorHM ? FZ_TABLE_FACTOR_HM : FZ_TABLE_FACTOR_HSS;
+    const effectiveZForMax = Math.min(z, Z_SCALING_CAP);
+    const tableFzBase = modeDataForMax
+        ? getFzDefault(modeDataForMax.fz_table, D) * tableFactor * (tt.baseZ / effectiveZForMax)
+        : fz_initial;
+    const maxFactor = maxFactorByTool[toolTypeKey]?.[materialKey] ?? 1.40;
+    let fz_effective_max = tableFzBase * fz_correction * safetyFactor * maxFactor;
+    if (mode === 'tslot_side' && aePercent > 0) {
+        fz_effective_max *= chipThinningFactor;
+    } else if (mode === 'tslot_full') {
+        fz_effective_max *= FULL_SLOT_FACTOR;
+    }
+    let hm_max;
+    if (mode === 'tslot_full') {
+        hm_max = fz_effective_max;
+    } else {
+        const rMax = Math.min(aePercent / 100, 0.5);
+        hm_max = fz_effective_max * (2 * Math.sqrt(rMax * (1 - rMax)));
+    }
+    const Vf_max = Math.round(N_final * fz_effective_max * z);
+    const exceedsMaxLimit = Vf > Vf_max || hm > hm_max * 1.001;
+    const maxLimitWarning = exceedsMaxLimit
+        ? `<p class="warning-text">* Programmed feed exceeds the theoretical edge/neck limit (~${Vf_max.toLocaleString('en')} mm/min, h<sub>m</sub> ${hm_max.toFixed(3)} mm) — high risk of neck snap, chatter, or chip packing.</p>`
+        : '';
+
     // 6. Render results card
     resultsEl.innerHTML = `
         <h2>Results</h2>
@@ -633,12 +687,14 @@ function calculate() {
             <p><strong>Safety Factor:<span class="tooltip" data-tooltip="Tool-specific feed safety multiplier (0.90 HSS / 0.85 HM)." tabindex="0">?</span></strong><span>× ${formatDecimal(safetyFactor, 2)}</span></p>
             <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed after L/D overhang penalty and Max RPM cap." tabindex="0">?</span></strong><span class="${capped ? 'capped' : ''}">${formatDecimal(actualVc, 0)} <sub>m/min</sub></span></p>
             <p><strong>RPM Limitation (L/D):<span class="tooltip" data-tooltip="Cutting speed percentage retained after overhang L/D reduction." tabindex="0">?</span></strong><span>${rpmLimitDisplay}</span></p>
+            <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Independent upper chip-load ceiling at current RPM before cutter neck snap, chatter, or chip packing (from unedited material table, unaffected by manual fz edits; includes L/D overhang penalty). Short tool life — for rigid testing only." tabindex="0">?</span></strong><span class="${exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'}">~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hm_max.toFixed(3)})</span></p>
         </div>
 
         ${capped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
         ${rubbingWarning}
         ${coolantNote}
         ${highVfWarning ? '<p class="warning-text">* High feed rate — verify that machine, fixture, and chip evacuation can handle this feed.</p>' : ''}
+        ${maxLimitWarning}
     `;
 }
 

@@ -14,6 +14,10 @@
 //     to avoid rubbing against the edge hone.
 // - materialData[key].hmMin / hmMax : Typical operating hm window [mm]
 //     displayed in the dynamic helper text under #hm.
+// - materialData[key].hmLimit : Independent theoretical upper chip thickness
+//     limit [mm] before insert edge fracture (used ONLY for the informational
+//     "Theoretical Max Feed (Edge Limit)" row; unaffected by manual hm edits
+//     and never alters programmed fz or Vf).
 // - materialData[key].apMaxRatio : Recommended upper ap/R ratio for round
 //     inserts displayed in the dynamic helper text under #ap.
 // - kappaRanges / radiusRange : Recommended ae [% of D] per lead angle κ
@@ -24,15 +28,15 @@
 // Canonical 9-material order (Soft -> Hard).
 // Dropdown options are populated dynamically in this exact order.
 const materialData = {
-    'nonferrous':           { vc: 600, hm: 0.20, hmMin: 0.12, hmMax: 0.28, apMaxRatio: 0.50, name: 'Aluminum / Copper (< 400 N/mm²)' },
-    'cast_iron':            { vc: 170, hm: 0.18, hmMin: 0.12, hmMax: 0.25, apMaxRatio: 0.40, name: 'Cast Iron (180–250 HB / ~700 N/mm²)' },
-    'soft_steel':           { vc: 176, hm: 0.15, hmMin: 0.10, hmMax: 0.20, apMaxRatio: 0.40, name: 'Steel: Soft (< 1080 N/mm²)' },
-    'stainless_austenitic': { vc: 120, hm: 0.12, hmMin: 0.08, hmMax: 0.16, apMaxRatio: 0.35, name: 'Stainless: Austenitic (< 850 N/mm²)' },
-    'powder_steel':         { vc: 135, hm: 0.13, hmMin: 0.09, hmMax: 0.18, apMaxRatio: 0.35, name: 'Powder Steel (~250 HB / ~850 N/mm²)' },
-    'hard_steel':           { vc: 96,  hm: 0.12, hmMin: 0.08, hmMax: 0.16, apMaxRatio: 0.35, name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)' },
-    'toolox_44':            { vc: 80,  hm: 0.10, hmMin: 0.07, hmMax: 0.14, apMaxRatio: 0.30, name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)' },
-    'steel_50hrc':          { vc: 55,  hm: 0.08, hmMin: 0.06, hmMax: 0.11, apMaxRatio: 0.25, name: 'Hardened Steel (~50 HRC)' },
-    'steel_60hrc':          { vc: 35,  hm: 0.06, hmMin: 0.05, hmMax: 0.08, apMaxRatio: 0.20, name: 'Hardened Steel (~60 HRC)' }
+    'nonferrous':           { vc: 600, hm: 0.20, hmMin: 0.12, hmMax: 0.28, hmLimit: 0.35, apMaxRatio: 0.50, name: 'Aluminum / Copper (< 400 N/mm²)' },
+    'cast_iron':            { vc: 170, hm: 0.18, hmMin: 0.12, hmMax: 0.25, hmLimit: 0.30, apMaxRatio: 0.40, name: 'Cast Iron (180–250 HB / ~700 N/mm²)' },
+    'soft_steel':           { vc: 176, hm: 0.15, hmMin: 0.10, hmMax: 0.20, hmLimit: 0.26, apMaxRatio: 0.40, name: 'Steel: Soft (< 1080 N/mm²)' },
+    'stainless_austenitic': { vc: 120, hm: 0.12, hmMin: 0.08, hmMax: 0.16, hmLimit: 0.20, apMaxRatio: 0.35, name: 'Stainless: Austenitic (< 850 N/mm²)' },
+    'powder_steel':         { vc: 135, hm: 0.13, hmMin: 0.09, hmMax: 0.18, hmLimit: 0.22, apMaxRatio: 0.35, name: 'Powder Steel (~250 HB / ~850 N/mm²)' },
+    'hard_steel':           { vc: 96,  hm: 0.12, hmMin: 0.08, hmMax: 0.16, hmLimit: 0.20, apMaxRatio: 0.35, name: 'Steel: Hard (> 1080 N/mm² / ~35 HRC)' },
+    'toolox_44':            { vc: 80,  hm: 0.10, hmMin: 0.07, hmMax: 0.14, hmLimit: 0.17, apMaxRatio: 0.30, name: 'Toolox 44 (~45 HRC / ~1450 N/mm²)' },
+    'steel_50hrc':          { vc: 55,  hm: 0.08, hmMin: 0.06, hmMax: 0.11, hmLimit: 0.11, apMaxRatio: 0.25, name: 'Hardened Steel (~50 HRC)' },
+    'steel_60hrc':          { vc: 35,  hm: 0.06, hmMin: 0.05, hmMax: 0.08, hmLimit: 0.09, apMaxRatio: 0.20, name: 'Hardened Steel (~60 HRC)' }
 };
 
 // Recommended radial engagement (ae) per lead angle κ.

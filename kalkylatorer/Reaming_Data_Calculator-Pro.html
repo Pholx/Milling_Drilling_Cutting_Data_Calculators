@@ -277,6 +277,11 @@
             ? `<p class="rubbing-warning">⚠️ Rubbing risk: Very low feed per tooth (${formatDecimal(fz_effective, 4)} mm/z) — risk of rubbing and work-hardening. Check diameter, flute count, or coolant.</p>`
             : '';
 
+        // 5b. Independent theoretical max feed ceiling at current RPM (never alters programmed fz, fn, or Vf)
+        const fz_max = fz_effective * (mat.maxFactor || 1.25);
+        const f_rev_max = fz_max * teeth;
+        const Vf_max = Math.round(n_final * f_rev_max);
+
         // 6. Render results card
         resultsDiv.classList.add('ready');
         resultsDiv.innerHTML = `
@@ -302,6 +307,7 @@
                 <p><strong>Material factor Fm:<span class="tooltip" data-tooltip="Material multiplier adjusting feed per tooth for machinability." tabindex="0">?</span></strong><span>${formatDecimal(mat.Fm, 2)}</span></p>
                 <p><strong>Teeth z:<span class="tooltip" data-tooltip="Active number of cutting edges used in feed rate calculation." tabindex="0">?</span></strong><span>${teeth}</span></p>
                 <p><strong>Coolant:<span class="tooltip" data-tooltip="Selected coolant delivery method." tabindex="0">?</span></strong><span>${coolantMethod === 'with_coolant' ? 'Internal (through-tool)' : 'External / none'}</span></p>
+                <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Upper feed ceiling at current RPM before H7 tolerance/surface finish loss, chatter, or edge chipping. Precision H7 finish typically requires lower feed." tabindex="0">?</span></strong><span class="max-limit-value">~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (f<sub>n</sub> ${f_rev_max.toFixed(3)})</span></p>
             </div>
 
             ${aluminumWarning}

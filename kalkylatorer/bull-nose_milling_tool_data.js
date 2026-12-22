@@ -23,6 +23,10 @@
 //     on both Vc and fz from 1.00x at 70% ae down to 0.85x at 100% ae.
 // - toolData[mat] : Vc [m/min], z_base, fz_table [1-25 mm], plus
 //     shallowVcBonusMax, apScale, and aeScale for material adaptation.
+// - toolData[mat].maxFactor : Independent upper chip-load ceiling multiplier
+//     applied to the unedited fz_table for the informational "Theoretical Max
+//     Feed (Edge Limit)" row only (never alters programmed feeds or shifts
+//     when #fzInitial is edited manually).
 // =================================================================
 
 const K_1000 = 1000;
@@ -47,6 +51,7 @@ const toolData = {
         shallowVcBonusMax: 0.25,
         apScale: 1.25,
         aeScale: 1.15,
+        maxFactor: 1.65,
         fz_table: { 1: 0.008, 2: 0.015, 3: 0.022, 4: 0.030, 6: 0.044, 8: 0.058, 10: 0.072, 12: 0.085, 16: 0.110, 20: 0.135, 25: 0.160 }
     },
     'cast_iron': {
@@ -56,6 +61,7 @@ const toolData = {
         shallowVcBonusMax: 0.20,
         apScale: 1.00,
         aeScale: 1.00,
+        maxFactor: 1.75,
         fz_table: { 1: 0.005, 2: 0.010, 3: 0.015, 4: 0.020, 6: 0.030, 8: 0.040, 10: 0.050, 12: 0.060, 16: 0.078, 20: 0.095, 25: 0.115 }
     },
     'soft_steel': {
@@ -65,6 +71,7 @@ const toolData = {
         shallowVcBonusMax: 0.20,
         apScale: 1.00,
         aeScale: 1.00,
+        maxFactor: 1.75,
         fz_table: { 1: 0.005, 2: 0.010, 3: 0.015, 4: 0.020, 6: 0.030, 8: 0.038, 10: 0.048, 12: 0.056, 16: 0.072, 20: 0.088, 25: 0.105 }
     },
     'stainless_austenitic': {
@@ -74,6 +81,7 @@ const toolData = {
         shallowVcBonusMax: 0.12,
         apScale: 0.85,
         aeScale: 0.80,
+        maxFactor: 1.60,
         fz_table: { 1: 0.004, 2: 0.008, 3: 0.012, 4: 0.016, 6: 0.024, 8: 0.032, 10: 0.040, 12: 0.048, 16: 0.062, 20: 0.076, 25: 0.090 }
     },
     'powder_steel': {
@@ -83,6 +91,7 @@ const toolData = {
         shallowVcBonusMax: 0.15,
         apScale: 0.90,
         aeScale: 0.90,
+        maxFactor: 1.60,
         fz_table: { 1: 0.0045, 2: 0.009, 3: 0.013, 4: 0.018, 6: 0.027, 8: 0.035, 10: 0.044, 12: 0.052, 16: 0.067, 20: 0.082, 25: 0.098 }
     },
     'hard_steel': {
@@ -92,6 +101,7 @@ const toolData = {
         shallowVcBonusMax: 0.15,
         apScale: 0.85,
         aeScale: 0.85,
+        maxFactor: 1.55,
         fz_table: { 1: 0.0045, 2: 0.009, 3: 0.013, 4: 0.017, 6: 0.026, 8: 0.034, 10: 0.042, 12: 0.050, 16: 0.064, 20: 0.078, 25: 0.094 }
     },
     'toolox_44': {
@@ -101,6 +111,7 @@ const toolData = {
         shallowVcBonusMax: 0.12,
         apScale: 0.75,
         aeScale: 0.75,
+        maxFactor: 1.45,
         fz_table: { 1: 0.004, 2: 0.008, 3: 0.012, 4: 0.016, 6: 0.024, 8: 0.031, 10: 0.038, 12: 0.046, 16: 0.059, 20: 0.072, 25: 0.086 }
     },
     'steel_50hrc': {
@@ -110,6 +121,7 @@ const toolData = {
         shallowVcBonusMax: 0.10,
         apScale: 0.55,
         aeScale: 0.60,
+        maxFactor: 1.35,
         fz_table: { 1: 0.003, 2: 0.006, 3: 0.009, 4: 0.012, 6: 0.018, 8: 0.024, 10: 0.030, 12: 0.036, 16: 0.046, 20: 0.056, 25: 0.068 }
     },
     'steel_60hrc': {
@@ -119,6 +131,7 @@ const toolData = {
         shallowVcBonusMax: 0.08,
         apScale: 0.40,
         aeScale: 0.50,
+        maxFactor: 1.30,
         fz_table: { 1: 0.0025, 2: 0.005, 3: 0.007, 4: 0.009, 6: 0.014, 8: 0.018, 10: 0.023, 12: 0.028, 16: 0.036, 20: 0.044, 25: 0.052 }
     }
 };
@@ -148,12 +161,13 @@ const createResultLine = (label, value, className = '', tooltip = '') => {
     `;
 };
 
-const createDetailLine = (label, value, unit, tooltip = '') => {
+const createDetailLine = (label, value, unit, tooltip = '', valueClass = '') => {
     const tt = tooltip ? `<span class="tooltip" data-tooltip="${tooltip}" tabindex="0">?</span>` : '';
+    const cls = valueClass ? ` class="${valueClass}"` : '';
     return `
         <p>
             <strong>${label}${tt}</strong>
-            <span>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
+            <span${cls}>${value}${unit ? ' <sub>' + unit + '</sub>' : ''}</span>
         </p>
     `;
 };
@@ -427,6 +441,15 @@ function calculate() {
     const bonusLabel = bonusPct > 0 ? `+${bonusPct}% (× ${formatDecimal(vcBonusFactor, 2)})` : 'None';
     const cuspLabel = h_cusp === 0 ? '0 mm (flat floor)' : `${formatDecimal(h_cusp, 4)} <sub>mm</sub>`;
 
+    // 10b. Independent Theoretical Max Feed (Edge Limit) from unedited material table
+    //      Never shifts when the user manually edits #fzInitial; never alters programmed feeds.
+    const tableFz = matData ? getFzDefault(matData.fz_table, D) : fz_base;
+    const maxFactor = matData?.maxFactor ?? 1.60;
+    const fz_prog_max = tableFz * highAeFactor * ctf * maxFactor;
+    const hm_max = fz_prog_max * sinKappaAxial * sinKappaRadial;
+    const Vf_max = Math.round(N_Result * fz_prog_max * z);
+    const exceedsMaxLimit = Vf_prog > Vf_max || hm_actual > hm_max * 1.001;
+
     // 11. Render results HTML
     let resultHTML = '<h2>Results</h2>';
     resultHTML += createResultLine(
@@ -466,6 +489,13 @@ function calculate() {
     resultHTML += createDetailLine('Flat Floor Max a<sub>e</sub> (0 cusp):', `${formatDecimal(flatWidth, 2)} mm`, `(${formatDecimal(flatPct, 0)}%)`, 'Maximum stepover before corner radii leave cusps on a flat floor (D − 2R).');
     resultHTML += createDetailLine('Cusp Height (flat floor):', cuspLabel, '', 'Theoretical scallop height on a flat surface between adjacent passes.');
     resultHTML += createDetailLine('Actual V<sub>c</sub> (at D<sub>eff</sub>):', formatDecimal(actualVc, 0), 'm/min', 'Actual surface cutting speed at D_eff after shallow bonus, high-ae damping, and Max RPM cap.');
+    resultHTML += createDetailLine(
+        'Theoretical Max Feed (Edge Limit):',
+        `~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hm_max.toFixed(3)})`,
+        '',
+        'Independent upper chip-load ceiling at current RPM before corner-radius chipping, deflection, or flute packing (from unedited material table, unaffected by manual fz edits). Short tool life — for rigid testing only.',
+        exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'
+    );
     resultHTML += '</div>';
 
     if (n_capped) resultHTML += '<p class="warning-text">* Spindle speed limited by machine max RPM</p>';
@@ -474,6 +504,9 @@ function calculate() {
     if (heavyCutWarning) resultHTML += '<p class="warning-text">* Heavy cut (a<sub>p</sub> &gt; R with a<sub>e</sub> ≥ 50%) — outside the shallow high-feed bull-nose zone. Reduce a<sub>p</sub> or a<sub>e</sub>, or use Dynamic Milling for deep axial cuts.</p>';
     if (highVfWarning) resultHTML += '<p class="warning-text">* High feed rate — verify that machine acceleration, fixture, and rigidity can handle this feed.</p>';
     if (rubbingWarning) resultHTML += rubbingWarning;
+    if (exceedsMaxLimit) {
+        resultHTML += `<p class="warning-text">* Programmed feed exceeds the theoretical edge limit (~${Vf_max.toLocaleString('en')} mm/min, h<sub>m</sub> ${hm_max.toFixed(3)} mm) — high risk of corner-radius chipping or flute packing.</p>`;
+    }
 
     resultsBox.innerHTML = resultHTML;
 }

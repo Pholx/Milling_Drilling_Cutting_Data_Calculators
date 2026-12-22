@@ -50,6 +50,8 @@ All calculators use **conservative values** calibrated against the lower half of
 
 **Anti-rubbing guard:** All calculators warn when the resulting chip thickness or feed per tooth drops below typical edge-radius limits where rubbing and premature wear can occur.
 
+**Theoretical Max Feed (Edge Limit):** All 10 calculators display an independent upper feed ceiling at the bottom of the details box (`orange`, switching to `red` with a warning if manual `fz`/`hm` overrides exceed it). Calibrated against manufacturer upper catalog limits (Sandvik Coromant, Walter, Gühring, Fraisa, Harvey Tool, Moldino, Dormer) from the unedited material tables, it never shifts when user inputs are edited and never alters any programmed cutting-data output.
+
 **Safety margins** are applied in two steps where applicable:
 1. A **table lookup factor** (0.90–0.95) applied when reading the raw fz table
 2. A **runtime safety factor** (0.85–0.90) applied to the final fz
@@ -349,6 +351,7 @@ For HM tools in T-slot and slitting cutters the combined reduction is ~23%, for 
 
 - **Conservative values** – all Vc and fz values are calibrated against the lower half of recommended ranges from leading manufacturers (Sandvik Coromant, Kennametal, Iscar, Tungaloy, Seco, Erasteel, Hoffmann Group, ZPS, APT, Cutwel, etc.).
 - **Anti-rubbing protection** – chip loads are balanced above edge-radius limits and backed by runtime warnings if user overrides result in overly thin chips.
+- **Theoretical Max Feed (Edge Limit)** – an independent informational upper feed ceiling at current RPM shown in the details box across all 10 calculators (derived from unedited material tables, unaffected by manual `fz`/`hm` edits, and never altering programmed outputs).
 - **Safety margins** – most calculators apply multiple safety factors (table factor + runtime safety factor) to ensure stable and safe cutting for allround tools.
 - **Chip thinning** – where relevant (face milling, dynamic milling, side milling, chamfer, slitting) compensation is applied for thinner chips at low radial engagement, with a cap to prevent unreasonable values.
 - **L/D correction** – longer overhang reduces Vc and fz to avoid deflection and vibration.
@@ -359,7 +362,7 @@ For HM tools in T-slot and slitting cutters the combined reduction is ~23%, for 
 
 When you change any file in the cache list (or update the app files) – bump CACHE_NAME in service-worker.js:
 
-    const CACHE_NAME = 'cutting-data-pro-cache-v1.52.0';
+    const CACHE_NAME = 'cutting-data-pro-cache-v1.53.0';
 
 This ensures that the users' cached version is cleared and replaced.
 

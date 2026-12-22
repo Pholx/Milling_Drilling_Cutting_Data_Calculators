@@ -279,6 +279,20 @@
             : '';
         const stepoverLabel = res.passes > 1 ? `${formatDecimal(res.ae, 3)} <sub>mm</sub> (${res.passes} passes)` : `${formatDecimal(res.ae, 3)} <sub>mm</sub>`;
 
+        // Independent theoretical edge-limit ceiling from unedited material table
+        // (unaffected by manual #fzBase edits; scales with D_eff, passes/chip_thinning, and actual RPM)
+        const tableFz = getFzFromTable(material, res.D_eff);
+        const maxFactor = (toolData[material] && toolData[material].maxFactor) || 1.35;
+        const fz_max = tableFz * res.chip_thinning * maxFactor;
+        const Vf_max = Math.round(res.n * fz_max * z);
+        const hm_max = (res.fz_prod > 0)
+            ? res.hm_prod * (fz_max / res.fz_prod)
+            : fz_max * Math.cos((angle / 2) * (Math.PI / 180));
+        const exceedsMaxLimit = res.Vf_prod > Vf_max || res.hm_prod > hm_max * 1.001;
+        const maxLimitWarning = exceedsMaxLimit
+            ? `<p class="warning-text">* Production feed exceeds the theoretical edge limit (~${Vf_max.toLocaleString('en')} mm/min, h<sub>m</sub> ${hm_max.toFixed(3)} mm) — high risk of chamfer tip chipping or chatter.</p>`
+            : '';
+
         resultsEl.classList.add('ready');
         resultsEl.innerHTML = `
             <h2>Results</h2>
@@ -289,6 +303,7 @@
             ${res.isCapped ? '<p class="warning-text">* Limited by machine max RPM</p>' : ''}
             ${reachWarning}
             ${rubbingWarning}
+            ${maxLimitWarning}
 
             <div class="details-box">
                 <p><strong>D<sub>eff</sub>:<span class="tooltip" data-tooltip="Effective cutting diameter at the top workpiece edge." tabindex="0">?</span></strong><span>${formatDecimal(res.D_eff, 3)} <sub>mm</sub></span></p>
@@ -302,6 +317,7 @@
                 <p><strong>Std. f<sub>z</sub>:<span class="tooltip" data-tooltip="Uncompensated base feed per tooth." tabindex="0">?</span></strong><span>${formatDecimal(res.fz_std, 4)} <sub>mm/z</sub></span></p>
                 <p><strong>Prod. f<sub>z</sub> (chip thinning):<span class="tooltip" data-tooltip="Feed per tooth with radial & axial chip thinning applied." tabindex="0">?</span></strong><span>${formatDecimal(res.fz_prod, 4)} <sub>mm/z</sub></span></p>
                 <p><strong>Cutting Speed Vc:<span class="tooltip" data-tooltip="Actual cutting speed at D_eff. Lower than requested if N is limited by Max RPM." tabindex="0">?</span></strong><span class="${res.isCapped ? 'capped' : ''}">${formatDecimal(res.actualVc, 1)} <sub>m/min</sub></span></p>
+                <p><strong>Theoretical Max Feed (Edge Limit):<span class="tooltip" data-tooltip="Independent upper chip-load ceiling at current RPM before chamfer edge/tip chipping or chatter (from unedited material table, unaffected by manual fz edits). Short tool life — for rigid testing only." tabindex="0">?</span></strong><span class="${exceedsMaxLimit ? 'max-limit-exceeded' : 'max-limit-value'}">~${Vf_max.toLocaleString('en')} <sub>mm/min</sub> (h<sub>m</sub> ${hm_max.toFixed(3)})</span></p>
             </div>
         `;
     }
